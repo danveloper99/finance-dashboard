@@ -998,7 +998,8 @@
             <div v-if="g.ym" class="lg-mhead"><span class="d">{{ g.ym.replace('/','・') }}</span><span class="dots"></span><span class="num-font" :class="g.total>=0?'up':'dn'">{{ g.total>0?'+':'' }}{{ fmtInt(g.total) }}</span></div>
             <div v-for="(r,k) in g.rows" :key="k" class="lg-row">
               <div class="l"><div class="nm">{{ r.name }}<span class="code">{{ r.code }}</span><span class="lg-tag" :class="r.dt?'dt':'sell'">{{ r.dt?'當沖':'賣出' }}</span></div>
-                <div class="sub num-font">{{ r.dt ? (g.ym?r.sell:r.sellFull) + ' 沖買沖賣' + (r.buyPrice!=null&&r.sellPrice!=null?' @'+fmtDec(r.buyPrice)+'/'+fmtDec(r.sellPrice):'') : (g.ym?r.buy:r.buyFull) + (r.buyPrice!=null?' @'+fmtDec(r.buyPrice):'') + ' → ' + (g.ym?r.sell:r.sellFull) + (r.sellPrice!=null?' @'+fmtDec(r.sellPrice):'') + (r.days!==''?'・'+r.days+' 天':'') }}・{{ fmtInt(r.qty) }} 股</div></div>
+                <div class="sub num-font">{{ r.dt ? (g.ym?r.sell:r.sellFull) + ' 沖買沖賣' + (r.buyPrice!=null&&r.sellPrice!=null?' @'+fmtDec(r.buyPrice)+'/'+fmtDec(r.sellPrice):'') : (g.ym?r.buy:r.buyFull) + (r.buyPrice!=null?' @'+fmtDec(r.buyPrice):'') + ' → ' + (g.ym?r.sell:r.sellFull) + (r.sellPrice!=null?' @'+fmtDec(r.sellPrice):'') }}</div>
+                <div class="sub num-font">{{ (r.days!==''?r.days+' 天・':'') }}{{ fmtInt(r.qty) }} 股</div></div>
               <div class="v num-font" :class="r.pl>=0?'up':'dn'">{{ r.pl>0?'+':'' }}{{ fmtInt(r.pl) }}<small v-if="r.rate!==null">{{ r.rate>0?'+':'' }}{{ r.rate.toFixed(1) }}%</small></div>
             </div>
           </template>
