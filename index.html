@@ -998,7 +998,7 @@
             <div v-if="g.ym" class="lg-mhead"><span class="d">{{ g.ym.replace('/','・') }}</span><span class="dots"></span><span class="num-font" :class="g.total>=0?'up':'dn'">{{ g.total>0?'+':'' }}{{ fmtInt(g.total) }}</span></div>
             <div v-for="(r,k) in g.rows" :key="k" class="lg-row">
               <div class="l"><div class="nm">{{ r.name }}<span class="code">{{ r.code }}</span><span class="lg-tag" :class="r.dt?'dt':'sell'">{{ r.dt?'當沖':'賣出' }}</span></div>
-                <div class="sub num-font">{{ r.dt ? r.sell + ' 沖買沖賣' + (r.buyPrice!=null&&r.sellPrice!=null?' @'+fmtDec(r.buyPrice)+'/'+fmtDec(r.sellPrice):'') : r.buy + (r.buyPrice!=null?' @'+fmtDec(r.buyPrice):'') + ' → ' + r.sell + (r.sellPrice!=null?' @'+fmtDec(r.sellPrice):'') + (r.days!==''?'・'+r.days+' 天':'') }}・{{ fmtInt(r.qty) }} 股</div></div>
+                <div class="sub num-font">{{ r.dt ? (g.ym?r.sell:r.sellFull) + ' 沖買沖賣' + (r.buyPrice!=null&&r.sellPrice!=null?' @'+fmtDec(r.buyPrice)+'/'+fmtDec(r.sellPrice):'') : (g.ym?r.buy:r.buyFull) + (r.buyPrice!=null?' @'+fmtDec(r.buyPrice):'') + ' → ' + (g.ym?r.sell:r.sellFull) + (r.sellPrice!=null?' @'+fmtDec(r.sellPrice):'') + (r.days!==''?'・'+r.days+' 天':'') }}・{{ fmtInt(r.qty) }} 股</div></div>
               <div class="v num-font" :class="r.pl>=0?'up':'dn'">{{ r.pl>0?'+':'' }}{{ fmtInt(r.pl) }}<small v-if="r.rate!==null">{{ r.rate>0?'+':'' }}{{ r.rate.toFixed(1) }}%</small></div>
             </div>
           </template>
@@ -2984,6 +2984,7 @@ createApp({
         const rate = kRate && !isNaN(n(r[kRate])) ? n(r[kRate]) : null;
         const buyPrice = kBP ? n(r[kBP]) : NaN, sellPrice = kSP ? n(r[kSP]) : NaN;
         const row = { code: String(r[kS] || '').replace(/^'+/, ''), name: r[kN] || '', sell: sell.slice(5), buy: buy.slice(0, 4) === sell.slice(0, 4) ? buy.slice(5) : buy,
+          sellFull: sell, buyFull: buy,
           days, qty: n(r[kQ]) || 0, pl: n(r[kP]) || 0, rate, dt: days === 0 || (buy && buy === sell),
           buyPrice: isNaN(buyPrice) ? null : buyPrice, sellPrice: isNaN(sellPrice) ? null : sellPrice, sortKey: sell };
         if (!map.has(ym)) map.set(ym, { ym, total: 0, rows: [] });
