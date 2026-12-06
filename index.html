@@ -986,13 +986,19 @@
           </div>
         </div>
         <div class="lg-sec"><h2>明細</h2><span>BY MONTH</span><div class="r"></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin:10px 20px 0;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:700;color:#888">排序</span>
+          <button @click="tblSortToggle('realized','sell')" class="lg-chip" :class="tblSortState['realized']&&tblSortState['realized'].key==='sell'?'on':''">賣出日期<i v-if="tblSortIcon('realized','sell')" :class="tblSortIcon('realized','sell')" style="margin-left:4px"></i></button>
+          <button @click="tblSortToggle('realized','pl')" class="lg-chip" :class="tblSortState['realized']&&tblSortState['realized'].key==='pl'?'on':''">獲利金額<i v-if="tblSortIcon('realized','pl')" :class="tblSortIcon('realized','pl')" style="margin-left:4px"></i></button>
+          <button @click="tblSortToggle('realized','days')" class="lg-chip" :class="tblSortState['realized']&&tblSortState['realized'].key==='days'?'on':''">持有天數<i v-if="tblSortIcon('realized','days')" :class="tblSortIcon('realized','days')" style="margin-left:4px"></i></button>
+        </div>
         <div v-if="!realizedGroups.length" class="lg-empty">沒有符合的資料</div>
         <div v-else class="lg-ledger">
           <template v-for="g in realizedGroups" :key="g.ym">
-            <div class="lg-mhead"><span class="d">{{ g.ym.replace('/','・') }}</span><span class="dots"></span><span class="num-font" :class="g.total>=0?'up':'dn'">{{ g.total>0?'+':'' }}{{ fmtInt(g.total) }}</span></div>
+            <div v-if="g.ym" class="lg-mhead"><span class="d">{{ g.ym.replace('/','・') }}</span><span class="dots"></span><span class="num-font" :class="g.total>=0?'up':'dn'">{{ g.total>0?'+':'' }}{{ fmtInt(g.total) }}</span></div>
             <div v-for="(r,k) in g.rows" :key="k" class="lg-row">
               <div class="l"><div class="nm">{{ r.name }}<span class="code">{{ r.code }}</span><span class="lg-tag" :class="r.dt?'dt':'sell'">{{ r.dt?'當沖':'賣出' }}</span></div>
-                <div class="sub num-font">{{ r.dt ? r.sell + ' 沖買沖賣' : '買 ' + r.buy + ' → 賣 ' + r.sell + (r.days!==''?'・'+r.days+' 天':'') }}・{{ fmtInt(r.qty) }} 股</div></div>
+                <div class="sub num-font">{{ r.dt ? r.sell + ' 沖買沖賣' + (r.buyPrice!=null&&r.sellPrice!=null?' @'+fmtDec(r.buyPrice)+'/'+fmtDec(r.sellPrice):'') : r.buy + (r.buyPrice!=null?' @'+fmtDec(r.buyPrice):'') + ' → ' + r.sell + (r.sellPrice!=null?' @'+fmtDec(r.sellPrice):'') + (r.days!==''?'・'+r.days+' 天':'') }}・{{ fmtInt(r.qty) }} 股</div></div>
               <div class="v num-font" :class="r.pl>=0?'up':'dn'">{{ r.pl>0?'+':'' }}{{ fmtInt(r.pl) }}<small v-if="r.rate!==null">{{ r.rate>0?'+':'' }}{{ r.rate.toFixed(1) }}%</small></div>
             </div>
           </template>
@@ -2969,19 +2975,37 @@ createApp({
       const kS = f('股票代碼', '代碼'), kN = f('股票名稱', '名稱'), kB = keys.find(k => k.includes('買進') && k.includes('日期')), kD = keys.find(k => k.includes('賣出') && k.includes('日期'));
       const kQ = keys.find(k => k === '股數') || f('股數'), kDays = f('持有天數'), kRate = f('含息報酬率');
       const kP = keys.find(k => k === '淨獲利') || keys.find(k => (k.includes('損益') || k.includes('獲利')) && !k.includes('率') && !k.includes('%'));
+      const kBP = keys.find(k => k.includes('買進') && (k.includes('單價') || k.includes('價'))), kSP = keys.find(k => k.includes('賣出') && (k.includes('單價') || k.includes('價')));
       const n = v => parseFloat(String(v == null ? '' : v).replace(/,/g, ''));
       const map = new Map();
       rows.forEach(r => {
         const sell = String(r[kD] || '').replace(/-/g, '/').slice(0, 10), ym = sell.slice(0, 7) || '未知';
         const buy = String(r[kB] || '').replace(/-/g, '/').slice(0, 10), days = r[kDays] === '' || r[kDays] == null ? '' : n(r[kDays]);
         const rate = kRate && !isNaN(n(r[kRate])) ? n(r[kRate]) : null;
+        const buyPrice = kBP ? n(r[kBP]) : NaN, sellPrice = kSP ? n(r[kSP]) : NaN;
         const row = { code: String(r[kS] || '').replace(/^'+/, ''), name: r[kN] || '', sell: sell.slice(5), buy: buy.slice(0, 4) === sell.slice(0, 4) ? buy.slice(5) : buy,
-          days, qty: n(r[kQ]) || 0, pl: n(r[kP]) || 0, rate, dt: days === 0 || (buy && buy === sell), sortKey: sell };
+          days, qty: n(r[kQ]) || 0, pl: n(r[kP]) || 0, rate, dt: days === 0 || (buy && buy === sell),
+          buyPrice: isNaN(buyPrice) ? null : buyPrice, sellPrice: isNaN(sellPrice) ? null : sellPrice, sortKey: sell };
         if (!map.has(ym)) map.set(ym, { ym, total: 0, rows: [] });
         const g = map.get(ym); g.rows.push(row); g.total += row.pl;
       });
-      const out = [...map.values()].sort((a, b) => b.ym.localeCompare(a.ym));
-      out.forEach(g => g.rows.sort((a, b) => b.sortKey.localeCompare(a.sortKey)));
+      let out = [...map.values()];
+      const st = tblSortState.value['realized'];
+      if (st && st.key) {
+        const allRows = out.flatMap(g => g.rows);
+        allRows.sort((a, b) => {
+          let va, vb;
+          if (st.key === 'pl') { va = a.pl; vb = b.pl; }
+          else if (st.key === 'days') { va = a.days === '' ? -1 : a.days; vb = b.days === '' ? -1 : b.days; }
+          else { va = a.sortKey; vb = b.sortKey; }
+          if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * st.order;
+          return String(va).localeCompare(String(vb)) * st.order;
+        });
+        out = [{ ym: '', total: filteredRealizedTotal.value, rows: allRows }];
+      } else {
+        out.sort((a, b) => b.ym.localeCompare(a.ym));
+        out.forEach(g => g.rows.sort((a, b) => b.sortKey.localeCompare(a.sortKey)));
+      }
       return out;
     });
     const divUpcoming = computed(() => {
