@@ -1546,15 +1546,26 @@ function backfillExDividendYield_() {
   const shOut = ss.getSheetByName(C.SHEET_DIV || '股利狀況');
   if (!shOut || shOut.getLastRow() < 2) { Logger.log('股利狀況：無資料可回補'); return; }
 
-  const lastRow = shOut.getLastRow(), lastCol = shOut.getLastColumn();
-  const headers = shOut.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  let lastRow = shOut.getLastRow(), lastCol = shOut.getLastColumn();
+  let headers = shOut.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+
+  // 若舊表格還沒有這兩個新欄位的表頭文字，自己補上（不影響既有資料）
+  const wantCols = ['除息前一日收盤價', '除息價殖利率 (現金/除息前收盤)'];
+  const missing = wantCols.filter(h => headers.indexOf(h) === -1);
+  if (missing.length) {
+    shOut.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
+    lastCol = shOut.getLastColumn();
+    headers = shOut.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+    Logger.log(`股利狀況：已自動補上表頭 ${missing.join('、')}`);
+  }
+
   const colSym = headers.indexOf('股票代碼') + 1;
   const colExDate = headers.indexOf('除息日') + 1;
   const colCash = headers.indexOf('現金股利 (元/股)') + 1;
   const colPrevClose = headers.indexOf('除息前一日收盤價') + 1;
   const colExYield = headers.indexOf('除息價殖利率 (現金/除息前收盤)') + 1;
   if (!colSym || !colExDate || !colCash || !colPrevClose || !colExYield) {
-    Logger.log('股利狀況：找不到必要欄位，請確認表頭是否包含「除息前一日收盤價」「除息價殖利率 (現金/除息前收盤)」');
+    Logger.log('股利狀況：找不到必要欄位，請確認表頭是否包含「股票代碼」「除息日」「現金股利 (元/股)」「除息前一日收盤價」「除息價殖利率 (現金/除息前收盤)」');
     return;
   }
 
