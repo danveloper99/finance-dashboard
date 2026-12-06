@@ -1137,6 +1137,11 @@
         <div class="lg-sec"><h2>明細</h2><span>BY YEAR</span><div class="r"></div>
           <div class="lg-chips"><button @click="dividendFilter.year='ALL'" class="lg-chip" :class="dividendFilter.year==='ALL'?'on':''">全部</button>
             <button v-for="y in uniqueDividendYears" :key="y" @click="dividendFilter.year=y" class="lg-chip num-font" :class="String(dividendFilter.year)===String(y)?'on':''">{{ y }}</button></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin:-4px 0 12px;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:700;color:#888">排序</span>
+          <button @click="tblSortToggle('dividends','發放日')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='發放日'?'on':''">發放日<i v-if="tblSortIcon('dividends','發放日')" :class="tblSortIcon('dividends','發放日')" style="margin-left:4px"></i></button>
+          <button @click="tblSortToggle('dividends','實際領取金額')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='實際領取金額'?'on':''">金額<i v-if="tblSortIcon('dividends','實際領取金額')" :class="tblSortIcon('dividends','實際領取金額')" style="margin-left:4px"></i></button>
+        </div>
         <div v-if="!filteredDividendList.length" class="lg-empty">沒有符合的資料</div>
         <div v-else class="lg-ledger">
           <div v-for="(r,k) in filteredDividendList" :key="k" class="lg-row">
@@ -3947,7 +3952,7 @@ createApp({
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
       groupedDcaList,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtCell,exportCSV,
-      saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,
+      saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,tblSortState,
       totalReturnItems,computedTotalReturn,computedTotalFormula,
       tblSortToggle,tblSortIcon,dcaCols,analysisHCols,analysisSCols,analysisHoldingsSorted,analysisSuggestionsSorted,wealthHistoryRows,detailCols,sortedDetailList,
       dashChartFilterOpen,dashChartYearSet,dashAllChartYears,dashYearActive,dashToggleYear,dashRangeLabel,trItemValue,
