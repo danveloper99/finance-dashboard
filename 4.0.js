@@ -1324,14 +1324,7 @@ function updateDividendsFromFinMind() {
     '除息前一日收盤價','除息價殖利率 (現金/除息前收盤)','備註'
   ];
   const shOut = ensureSheetWithHeader_(C.SHEET_DIV, headers);
-  // 若舊表格只有前 12 欄（尚無「除息前一日收盤價」「除息價殖利率」），自動補上表頭文字（不動既有資料）
-  if (shOut.getLastRow() > 0) {
-    const existingHeader = shOut.getRange(1, 1, 1, shOut.getLastColumn()).getValues()[0].map(h => String(h || '').trim());
-    if (existingHeader.length < headers.length) {
-      shOut.getRange(1, existingHeader.length + 1, 1, headers.length - existingHeader.length)
-        .setValues([headers.slice(existingHeader.length)]);
-    }
-  }
+  fixDividendHeaders_(shOut, headers);
 
   // 1. 建立現有資料快取 (防止重複) - 修正比對邏輯
   const existingDivKeys = new Set();
@@ -1533,6 +1526,49 @@ function updateDividendsFromFinMind() {
 function resetDividendBatchCursor() {
   getProps_().deleteProperty('DIV_CURSOR');
   Logger.log('已重置股利分批游標。');
+}
+
+/**
+ * 修正／確保《股利狀況》表頭是正確的欄位順序（依「欄位名稱」比對，不是用舊表頭長度去
+ * 猜要補在哪個位置——先前的版本用「長度」判斷，若舊表已經有結尾的「備註」欄，新欄位
+ * 會被誤插在備註之後，導致「備註」重複出現、「除息價殖利率」欄位錯位。
+ * 只會覆寫「第一列(表頭文字)」，不會動到任何一筆資料列，所以可以放心重複執行。
+ * 若偵測到多出來、而且完全沒有資料的欄位（通常是前一版 bug 複製出來的那欄），會自動刪除；
+ * 若那些多出來的欄位裡面還有資料，為了安全不會自動刪，只會記錄下來。
+ */
+function fixDividendHeaders_(shOut, canonicalHeaders) {
+  if (!shOut) return;
+  const lastCol = Math.max(shOut.getLastColumn(), canonicalHeaders.length);
+  if (lastCol > canonicalHeaders.length) {
+    const lastRow = shOut.getLastRow();
+    let extraIsEmpty = true;
+    if (lastRow > 1) {
+      const extraVals = shOut.getRange(2, canonicalHeaders.length + 1, lastRow - 1, lastCol - canonicalHeaders.length).getValues();
+      extraIsEmpty = extraVals.every(row => row.every(v => v === '' || v === null));
+    }
+    if (extraIsEmpty) {
+      shOut.deleteColumns(canonicalHeaders.length + 1, lastCol - canonicalHeaders.length);
+      Logger.log(`股利狀況：已刪除 ${lastCol - canonicalHeaders.length} 個多餘的空白欄位`);
+    } else {
+      Logger.log('股利狀況：偵測到多餘欄位但裡面有資料，為了安全不自動刪除，請自行確認是否需要手動處理');
+    }
+  }
+  shOut.getRange(1, 1, 1, canonicalHeaders.length).setValues([canonicalHeaders]);
+}
+
+/** 手動執行用外殼：修正《股利狀況》表頭一次（結尾無底線，會出現在 GAS 下拉選單）。 */
+function runFixDividendHeaders() {
+  const C = getCfg_();
+  const ss = getSS_();
+  const shOut = ss.getSheetByName(C.SHEET_DIV || '股利狀況');
+  const headers = [
+    '股票代碼','股票名稱','股利所屬年度','除息日','現金股利發放日',
+    '現金股利 (元/股)','除息日持股數','現金總股息',
+    '實際領取金額 (扣除每筆手續費10元)','平均成交價','個人殖利率 (現金/買入價)',
+    '除息前一日收盤價','除息價殖利率 (現金/除息前收盤)','備註'
+  ];
+  fixDividendHeaders_(shOut, headers);
+  Logger.log('股利狀況：表頭已修正完成');
 }
 
 /**
