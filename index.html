@@ -1169,22 +1169,22 @@
             <span class="lg-lbl" style="margin:0">殖利率分母</span>
             <button @click="divTrendYieldBase='cost'" class="lg-chip" :class="divTrendYieldBase==='cost'?'on':''">成本價</button>
             <button @click="divTrendYieldBase='ex'" class="lg-chip" :class="divTrendYieldBase==='ex'?'on':''">除息前收盤價</button>
-            <button @click="divChartFilterOpen=!divChartFilterOpen" class="lg-btn out" style="margin-left:auto" :class="divChartSymbolSet!==null?'on':''"><i class="ph ph-funnel"></i>篩選股票</button>
+            <button @click="divTrendFilterOpen=!divTrendFilterOpen" class="lg-btn out" style="margin-left:auto" :class="divTrendSymbolSet!==null?'on':''"><i class="ph ph-funnel"></i>篩選股票</button>
           </div>
-          <div v-if="divChartFilterOpen" style="margin-bottom:12px;padding:14px;background:#f7f9f4;border-radius:1rem;border:1px solid rgba(88,129,87,.12)">
+          <div v-if="divTrendFilterOpen" style="margin-bottom:12px;padding:14px;background:#f7f9f4;border-radius:1rem;border:1px solid rgba(88,129,87,.12)">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
               <span style="font-size:12px;font-weight:700;color:#588157"><i class="ph ph-tag" style="font-size:13px;margin-right:4px"></i>股票代碼</span>
               <div style="display:flex;gap:5px">
-                <button @click="divChartSymbolSet=null" style="font-size:11px;font-weight:700;color:#3a5a40;background:#f0f4ee;border:1px solid #c5d9c5;border-radius:7px;padding:3px 10px;cursor:pointer">全選</button>
-                <button @click="divChartSymbolSet=new Set()" style="font-size:11px;font-weight:700;color:#888;background:#f5f5f5;border:1px solid #ddd;border-radius:7px;padding:3px 10px;cursor:pointer">全清</button>
+                <button @click="divTrendSymbolSet=null" style="font-size:11px;font-weight:700;color:#3a5a40;background:#f0f4ee;border:1px solid #c5d9c5;border-radius:7px;padding:3px 10px;cursor:pointer">全選</button>
+                <button @click="divTrendSymbolSet=new Set()" style="font-size:11px;font-weight:700;color:#888;background:#f5f5f5;border:1px solid #ddd;border-radius:7px;padding:3px 10px;cursor:pointer">全清</button>
               </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:130px;overflow-y:auto">
-              <label v-for="sym in divAllSymbols" :key="sym"
-                :style="dcSymActive(sym)?'background:#dda15e;color:white;border-color:#dda15e':'background:white;color:#555;border-color:#dad7cd'"
+              <label v-for="sym in divTrendAllSymbols" :key="sym"
+                :style="dtSymActive(sym)?'background:#dda15e;color:white;border-color:#dda15e':'background:white;color:#555;border-color:#dad7cd'"
                 style="display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border:1.5px solid;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;user-select:none;transition:all .15s"
-                @click="dcToggleSym(sym)">
-                <i class="ph" :class="dcSymActive(sym)?'ph-check-square':'ph-square'" style="font-size:12px"></i>
+                @click="dtToggleSym(sym)">
+                <i class="ph" :class="dtSymActive(sym)?'ph-check-square':'ph-square'" style="font-size:12px"></i>
                 {{ sym }}
               </label>
             </div>
@@ -2851,6 +2851,16 @@ createApp({
     const divTrendYieldBase = ref('cost'); // 'cost' | 'ex'
     const divTrendYear = ref('ALL');
     const DIV_TREND_COLORS = ['#2a6f97','#bc4749','#588157','#e09f3e','#6d4c9f','#c9184a','#2f9c95','#8d5524','#457b9d','#9d4edd'];
+    // 走勢圖預設只顯示這幾檔高股息 ETF；背景資料照常全部收集，之後要加其他代號隨時可在篩選面板勾選
+    const DIV_TREND_DEFAULT_SYMS = ['0056','00878','00919'];
+    const divTrendFilterOpen = ref(false);
+    const divTrendSymbolSet = ref(new Set(DIV_TREND_DEFAULT_SYMS)); // null = 全選
+    const dtToggleSym = sym => {
+      const all=divTrendAllSymbols.value;
+      if(divTrendSymbolSet.value===null){const s=new Set(all);s.delete(sym);divTrendSymbolSet.value=s.size===all.length?null:s;}
+      else{const s=new Set(divTrendSymbolSet.value);s.has(sym)?s.delete(sym):s.add(sym);divTrendSymbolSet.value=s.size===all.length?null:s;}
+    };
+    const dtSymActive = sym => divTrendSymbolSet.value===null||divTrendSymbolSet.value.has(sym);
     const divTrendRaw = computed(()=>{
       if(currentTab.value!=='dividends'||!listData.value.length) return [];
       const kS=findKey(['代碼','Symbol']), kY=findKey(['年度','Year']), kEx=findKey(['除息日'],['持有','股數']);
@@ -2868,9 +2878,10 @@ createApp({
         return {sym,year,exDate,cash,yCost,yEx};
       }).filter(r=>r.sym&&r.exDate&&r.cash>0);
     });
+    const divTrendAllSymbols = computed(()=>[...new Set(divTrendRaw.value.map(r=>r.sym))].sort());
     const divTrendSymbols = computed(()=>{
-      const all=[...new Set(divTrendRaw.value.map(r=>r.sym))].sort();
-      return divChartSymbolSet.value===null?all:all.filter(s=>divChartSymbolSet.value.has(s));
+      const all=divTrendAllSymbols.value;
+      return divTrendSymbolSet.value===null?all:all.filter(s=>divTrendSymbolSet.value.has(s));
     });
     const divTrendFiltered = computed(()=>{
       let d=divTrendRaw.value.filter(r=>divTrendSymbols.value.includes(r.sym));
@@ -2921,7 +2932,12 @@ createApp({
           scales:{
             y:{position:'left',beginAtZero:true,title:{display:!isMob,text:'配息（元，左軸）'},grid:{color:'rgba(240,240,235,.8)'},ticks:{font:{size:10}}},
             y1:{position:'right',beginAtZero:true,title:{display:!isMob,text:'殖利率（%，右軸）'},grid:{display:false},ticks:{font:{size:10},callback:v=>v+'%'}},
-            x:{grid:{display:false},ticks:{font:{size:10},callback:function(v){ const lbl=this.getLabelForValue(v); return lbl?lbl.slice(0,7):lbl; }}}
+            x:{grid:{display:false},ticks:{font:{size:10},callback:function(v){
+              const lbl=this.getLabelForValue(v); if(!lbl) return lbl;
+              const m=lbl.match(/^(\d{4})\/(\d{2})/); if(!m) return lbl;
+              const q=Math.ceil(parseInt(m[2],10)/3);
+              return m[1]+' Q'+q;
+            }}}
           }
         },
         plugins:[ChartDataLabels],
@@ -4114,6 +4130,7 @@ createApp({
       dividendFilter,uniqueDividendYears,dividendHeaders,filteredDividendList,totalDividendAmount,
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
       divSubTab,divTrendYieldBase,divTrendYear,divTrendHasData,divTrendYearlyYield,
+      divTrendFilterOpen,divTrendSymbolSet,divTrendAllSymbols,dtToggleSym,dtSymActive,
       groupedDcaList,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
       saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,tblSortState,
