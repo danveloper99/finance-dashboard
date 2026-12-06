@@ -1224,17 +1224,35 @@
           <div class="lg-pills"><span class="lg-pill num-font up"><b>累計股利</b>{{ fmtInt(dcaTotalDiv) }}</span><span class="lg-pill num-font"><b>平均殖利率</b>{{ dcaSummary.avgYield }}%</span></div>
         </div>
         <div v-if="!groupedDcaList.length" class="lg-empty">沒有定期定額資料</div>
-        <div v-else class="lg-dca">
-          <div v-for="r in groupedDcaList" :key="r.symbol" class="lg-dc" @click="openDcaDetailModal(r)">
-            <div class="hd"><b>{{ r.name }}</b><span class="code">{{ r.symbol }}</span><span class="pct num-font up">殖利率 {{ r.yieldPct.toFixed(2) }}%</span></div>
-            <div class="grid">
-              <div>持有股數<b class="num-font">{{ fmtInt(r.totalQty) }}</b></div><div>均價<b class="num-font">{{ fmtDec(r.avgPrice) }}</b></div>
-              <div>投入<b class="num-font">{{ fmtInt(r.totalCost) }}</b></div><div>累計股利<b class="num-font up">{{ fmtInt(r.totalDiv) }}</b></div>
+        <template v-else>
+          <div v-if="dcaListActive.length" style="margin-bottom:8px">
+            <div class="lg-lbl" style="margin:0 0 8px">進行中・{{ dcaListActive.length }} 檔</div>
+            <div class="lg-dca">
+              <div v-for="r in dcaListActive" :key="r.symbol" class="lg-dc" @click="openDcaDetailModal(r)">
+                <div class="hd"><b>{{ r.name }}</b><span class="code">{{ r.symbol }}</span><span class="pct num-font up">殖利率 {{ r.yieldPct.toFixed(2) }}%</span></div>
+                <div class="grid">
+                  <div>持有股數<b class="num-font">{{ fmtInt(r.totalQty) }}</b></div><div>均價<b class="num-font">{{ fmtDec(r.avgPrice) }}</b></div>
+                  <div>投入<b class="num-font">{{ fmtInt(r.totalCost) }}</b></div><div>累計股利<b class="num-font up">{{ fmtInt(r.totalDiv) }}</b></div>
+                </div>
+                <div class="streak"><i v-for="(f,k) in dcaStreak(r)" :key="k" :class="f?'f':''"></i><small>{{ dcaStreakText(r) }}</small></div>
+              </div>
             </div>
-            <div class="streak"><i v-for="(f,k) in dcaStreak(r)" :key="k" :class="f?'f':''"></i><small>{{ dcaStreakText(r) }}</small></div>
           </div>
-        </div>
-        <p class="lg-note">小方格是近 12 個月每月有沒有扣款；點卡片看每次扣款明細</p>
+          <div v-if="dcaListEnded.length" style="margin-top:20px">
+            <div class="lg-lbl" style="margin:0 0 8px">已結束・{{ dcaListEnded.length }} 檔</div>
+            <div class="lg-dca">
+              <div v-for="r in dcaListEnded" :key="r.symbol" class="lg-dc" style="opacity:.6" @click="openDcaDetailModal(r)">
+                <div class="hd"><b>{{ r.name }}</b><span class="code">{{ r.symbol }}</span><span class="pct num-font up">殖利率 {{ r.yieldPct.toFixed(2) }}%</span></div>
+                <div class="grid">
+                  <div>持有股數<b class="num-font">{{ fmtInt(r.totalQty) }}</b></div><div>均價<b class="num-font">{{ fmtDec(r.avgPrice) }}</b></div>
+                  <div>投入<b class="num-font">{{ fmtInt(r.totalCost) }}</b></div><div>累計股利<b class="num-font up">{{ fmtInt(r.totalDiv) }}</b></div>
+                </div>
+                <div class="streak"><i v-for="(f,k) in dcaStreak(r)" :key="k" :class="f?'f':''"></i><small>{{ dcaStreakText(r) }}</small></div>
+              </div>
+            </div>
+          </div>
+        </template>
+        <p class="lg-note">小方格是近 12 個月每月有沒有扣款；點卡片看每次扣款明細。「已結束」依設定頁 DCA 結束日期判斷</p>
       </template>
     </div>
 
@@ -2102,6 +2120,7 @@ createApp({
     const dashboard = ref({ summary: { investedCost:0,marketValue:0,realizedProfit:0,totalDividend:0,unrealizedProfit:0 }, charts: {} });
     const listData = ref([]);
     const holdingsConfig = ref({});
+    const dcaActiveMap = ref({}); // 股票代碼 → 是否仍「進行中」（來自設定頁 DCA_i_END）
     const settingsData = ref({});
     const settingsSchema = ref([]);
     const settingsLoading = ref(false);
@@ -2441,7 +2460,10 @@ createApp({
         } else {
           listLoading.value=true; listData.value=[];
           const res = await callGAS('api_getDataList',[tab]);
-          if (res.ok) { listData.value=res.data; if (res.config) holdingsConfig.value=res.config; }
+          if (res.ok) {
+            listData.value=res.data;
+            if (res.config) { holdingsConfig.value=res.config; if (tab==='dca') dcaActiveMap.value=res.config.dcaActive||{}; }
+          }
           listLoading.value=false;
         }
       } catch(e) {
@@ -2980,10 +3002,14 @@ createApp({
       const dcaRows = Array.from(map.values()).map(item=>{
         const avgPrice=item.totalQty>0?item.totalCost/item.totalQty:0;
         const yieldPct=item.totalCost>0?(item.totalDiv/item.totalCost)*100:0;
-        return {...item,avgPrice,yieldPct,details:item.details.sort((a,b)=>(a.date||'').localeCompare(b.date||''))};
+        // dcaActiveMap 沒有這檔的紀錄（例如舊資料、設定已被清掉）時，預設當作進行中，避免誤分類到已結束
+        const active = dcaActiveMap.value.hasOwnProperty(item.symbol) ? !!dcaActiveMap.value[item.symbol] : true;
+        return {...item,avgPrice,yieldPct,active,details:item.details.sort((a,b)=>(a.date||'').localeCompare(b.date||''))};
       });
       return tblSortRows('dca',dcaRows,null,['symbol','name']);
     });
+    const dcaListActive = computed(()=>groupedDcaList.value.filter(r=>r.active));
+    const dcaListEnded = computed(()=>groupedDcaList.value.filter(r=>!r.active));
     const dcaSummary = computed(() => {
       const list=groupedDcaList.value;
       return { totalCost:list.reduce((s,r)=>s+r.totalCost,0), count:list.length, avgYield:list.length?(list.reduce((s,r)=>s+r.yieldPct,0)/list.length).toFixed(2):0 };
@@ -4141,7 +4167,7 @@ createApp({
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
       divSubTab,divTrendYieldBase,divTrendYear,divTrendHasData,divTrendYearlyYield,
       divTrendFilterOpen,divTrendSymbolSet,divTrendAllSymbols,dtToggleSym,dtSymActive,
-      groupedDcaList,dcaSummary,openDcaDetailModal,
+      groupedDcaList,dcaListActive,dcaListEnded,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
       saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,tblSortState,
       totalReturnItems,computedTotalReturn,computedTotalFormula,

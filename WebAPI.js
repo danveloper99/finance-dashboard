@@ -351,6 +351,22 @@ function api_getDataList(type) {
     broker2Key:      C.BROKER_2_KEYWORD      || '',
     broker2Name:     C.BROKER_2_NAME         || '',
     broker2Discount: Number(C.BROKER_2_DISCOUNT || 0.28),
+  } : type === 'dca' ? {
+    // 每個股票代碼是否還在「進行中」：只要有任一組 DCA_i 設定沒填結束日期(或結束日期還沒到)，就算進行中
+    dcaActive: (() => {
+      const today = Utilities.formatDate(new Date(), C.TZ || 'Asia/Taipei', 'yyyy/MM/dd');
+      const activeSyms = new Set(), allSyms = new Set();
+      for (let i = 1; i <= 10; i++) {
+        const sym = String(C[`DCA_${i}_SYMBOL`] || '').trim();
+        if (!sym) continue;
+        allSyms.add(sym);
+        const end = toYMDslash_(C[`DCA_${i}_END`] || '');
+        if (!end || end >= today) activeSyms.add(sym);
+      }
+      const out = {};
+      allSyms.forEach(s => { out[s] = activeSyms.has(s); });
+      return out;
+    })(),
   } : {};
 
   return { ok: true, data: readSheetAsObjects_(sh), config };
