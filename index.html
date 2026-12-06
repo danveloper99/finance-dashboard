@@ -1206,8 +1206,12 @@
             <canvas id="divTrendChart"></canvas>
           </div>
           <div v-if="divTrendYearlyYield.length" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px">
-            <div v-for="(row,ri) in divTrendYearlyYield" :key="row.sym+row.baseLabel+ri" class="lg-pill num-font">
-              <b>{{ row.sym }} 年化{{ (divTrendYieldBase.cost&&divTrendYieldBase.ex) ? '('+row.baseLabel+')' : '' }}</b>{{ row.yield.toFixed(2) }}%
+            <div v-for="row in divTrendYearlyYield" :key="row.sym" class="lg-pill num-font">
+              <b>{{ row.sym }} 年化</b>
+              <template v-for="(v,vi) in row.values" :key="v.label">
+                <span v-if="vi>0" style="margin:0 4px;color:var(--muted)">・</span>
+                <template v-if="row.values.length>1">{{ v.label }} </template>{{ v.yield.toFixed(2) }}%
+              </template>
             </div>
           </div>
           <div class="lg-lbl" style="margin:0 0 6px">每年每股合計配息（跟持有張數無關）</div>
@@ -3038,17 +3042,19 @@ createApp({
       return d.sort((a,b)=>a.exDate.localeCompare(b.exDate));
     });
     const divTrendHasData = computed(()=>divTrendFiltered.value.length>0);
+    // 依股票代碼分組：每個代碼一張 pill，裡面同時列出已勾選的各個分母數字
     const divTrendYearlyYield = computed(()=>{
       const bases=[]; if(divTrendYieldBase.value.cost) bases.push({key:'yCost',label:'成本價'}); if(divTrendYieldBase.value.ex) bases.push({key:'yEx',label:'除息價'});
-      const out=[];
-      bases.forEach(b=>{
-        const map=new Map();
-        divTrendFiltered.value.forEach(r=>{
-          if(!map.has(r.sym)) map.set(r.sym,0);
-          map.set(r.sym,map.get(r.sym)+(r[b.key]||0));
-        });
-        Array.from(map.entries()).sort((a,b2)=>a[0].localeCompare(b2[0])).forEach(([sym,yield_])=>out.push({sym,yield:yield_,baseLabel:b.label}));
+      const symMap=new Map(); // sym -> {cost:0, ex:0}
+      divTrendFiltered.value.forEach(r=>{
+        if(!symMap.has(r.sym)) symMap.set(r.sym,{yCost:0,yEx:0});
+        const e=symMap.get(r.sym);
+        e.yCost+=(r.yCost||0); e.yEx+=(r.yEx||0);
       });
+      const out=Array.from(symMap.entries()).sort((a,b)=>a[0].localeCompare(b[0])).map(([sym,v])=>({
+        sym,
+        values: bases.map(b=>({label:b.label,yield:v[b.key]})),
+      }));
       return out;
     });
     // ── 每年每股合計配息（跟持有張數無關；X 軸＝年度，跟走勢圖共用股票／年份區間篩選）──
