@@ -2910,6 +2910,12 @@ createApp({
       const yieldKey=divTrendYieldBase.value==='ex'?'yEx':'yCost';
       const hexToRgba=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return 'rgba('+[(n>>16)&255,(n>>8)&255,n&255].join(',')+','+a+')'; };
       // 同一檔股票在同一季若有不只一次配息，合併成一個點：金額加總、殖利率加總（跟年化殖利率的算法一致）
+      // 另外記錄每個「股票＋季度」實際的除息日，滑鼠移上去時顯示
+      const exDateLookup={};
+      syms.forEach(sym=>{ exDateLookup[sym]={}; labels.forEach(q=>{
+        const ms=rows.filter(x=>x.sym===sym&&qKey(x.exDate)===q);
+        if(ms.length) exDateLookup[sym][q]=ms.map(x=>x.exDate).sort().join('、');
+      }); });
       const barDatasets=syms.map((sym,i)=>({
         type:'bar', label:sym+' 配息', yAxisID:'y', order:2,
         data:labels.map(q=>{const ms=rows.filter(x=>x.sym===sym&&qKey(x.exDate)===q); return ms.length?ms.reduce((s,x)=>s+x.cash,0):null;}),
@@ -2929,7 +2935,14 @@ createApp({
           plugins:{
             datalabels:{display:false},
             legend:{display:true,labels:{boxWidth:10,font:{size:10}}},
-            tooltip:{callbacks:{label:c=>c.dataset.label+'：'+(c.dataset.yAxisID==='y1'?c.parsed.y.toFixed(2)+'%':fmtInt(c.parsed.y))}}
+            tooltip:{callbacks:{
+              label:c=>c.dataset.label+'：'+(c.dataset.yAxisID==='y1'?c.parsed.y.toFixed(2)+'%':fmtInt(c.parsed.y)),
+              afterLabel:c=>{
+                const sym=String(c.dataset.label||'').split(' ')[0];
+                const d=exDateLookup[sym]&&exDateLookup[sym][c.label];
+                return d?'除息日：'+d:'';
+              }
+            }}
           },
           scales:{
             y:{position:'left',beginAtZero:true,title:{display:!isMob,text:'配息（元，左軸）'},grid:{color:'rgba(240,240,235,.8)'},ticks:{font:{size:10}}},
