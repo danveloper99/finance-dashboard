@@ -244,6 +244,9 @@
     .lg-btn.out.on{background:#3a5a40;border-color:#3a5a40;color:var(--paper)}
     .lg-btn.light{background:var(--paper);color:var(--ink)}
     .lg-btn.ghost{background:transparent;border:1.5px solid rgba(244,241,232,.3);color:var(--paper)}
+    .lg-collapse-btn{width:26px;height:26px;flex-shrink:0;padding:0;border:1.5px solid var(--rule);border-radius:8px;background:var(--cream);color:#3a5a40;font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .lg-collapse-btn:hover{background:var(--paper-2)}
+    .lg-select{font-family:inherit;font-size:12.5px;font-weight:700;color:#3a5a40;background:var(--paper);border:1.5px solid var(--rule);border-radius:8px;padding:5px 10px;cursor:pointer}
     .lg-card{background:var(--cream);border:1px solid var(--rule);border-radius:20px;padding:18px}
     .lg-lbl{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
     .lg-big{font-family:'Noto Serif TC',serif!important;font-weight:700;font-size:clamp(30px,8vw,44px);line-height:1.08;margin-top:4px;color:var(--ink)}
@@ -1096,11 +1099,14 @@
       </div>
       <div v-if="listLoading" class="lg-loading"><i class="ph ph-spinner spin"></i>讀取中…</div>
       <template v-else>
-        <div style="display:flex;gap:8px;margin-bottom:14px">
-          <button @click="divSubTab='summary'" class="lg-chip" :class="divSubTab==='summary'?'on':''"><i class="ph ph-list-bullets" style="margin-right:4px"></i>明細</button>
-          <button @click="divSubTab='trend'" class="lg-chip" :class="divSubTab==='trend'?'on':''"><i class="ph ph-chart-line" style="margin-right:4px"></i>走勢圖</button>
-        </div>
-        <template v-if="divSubTab==='summary'">
+
+        <!-- ROW 1：即將入帳／歷年現金股利（維持現況） -->
+        <div class="lg-card" style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="lg-lbl" style="margin:0">即將入帳・歷年現金股利</span>
+            <button @click="toggleDivSec('s1')" class="lg-collapse-btn" :title="divSecOpen.s1?'縮小':'展開'">{{ divSecOpen.s1 ? '﹀' : '﹁' }}</button>
+          </div>
+          <div v-show="divSecOpen.s1">
         <div class="lg-split">
           <div class="lg-card" style="padding:0;overflow:hidden">
             <div style="padding:18px 18px 0">
@@ -1134,6 +1140,7 @@
               <div v-if="!divChartHasData" class="lg-empty" style="position:absolute;inset:0;border:none">尚無股利資料</div>
               <canvas id="divYearChart"></canvas>
             </div>
+            <div style="padding:0 14px 14px;font-size:11px;color:var(--muted)">點長條看該年每月領取明細</div>
           </div>
           <div class="lg-card">
             <div class="lg-lbl" style="margin-bottom:10px"><i class="ph ph-calendar-blank"></i>即將入帳</div>
@@ -1146,30 +1153,34 @@
             </div>
           </div>
         </div>
-        <div class="lg-sec"><h2>明細</h2><span>BY YEAR</span><div class="r"></div>
-          <div class="lg-chips"><button @click="dividendFilter.year='ALL'" class="lg-chip" :class="dividendFilter.year==='ALL'?'on':''">全部</button>
-            <button v-for="y in uniqueDividendYears" :key="y" @click="dividendFilter.year=y" class="lg-chip num-font" :class="String(dividendFilter.year)===String(y)?'on':''">{{ y }}</button></div></div>
-        <div style="display:flex;align-items:center;gap:8px;margin:-4px 0 12px;flex-wrap:wrap">
-          <span style="font-size:11px;font-weight:700;color:#888">排序</span>
-          <button @click="tblSortToggle('dividends','發放日')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='發放日'?'on':''">發放日<i v-if="tblSortIcon('dividends','發放日')" :class="tblSortIcon('dividends','發放日')" style="margin-left:4px"></i></button>
-          <button @click="tblSortToggle('dividends','實際領取金額')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='實際領取金額'?'on':''">金額<i v-if="tblSortIcon('dividends','實際領取金額')" :class="tblSortIcon('dividends','實際領取金額')" style="margin-left:4px"></i></button>
-        </div>
-        <div v-if="!filteredDividendList.length" class="lg-empty">沒有符合的資料</div>
-        <div v-else class="lg-ledger">
-          <div v-for="(r,k) in filteredDividendList" :key="k" class="lg-row">
-            <div class="l"><div class="nm">{{ r['股票名稱'] }}<span class="code">{{ r['股票代碼'] }}</span></div>
-              <div class="sub num-font">除息 {{ r['除息日'] || '—' }}・發放 {{ r['發放日'] || '—' }}・每股 {{ r['現金股利 (元/股)'] }}・持有 {{ r['除息日持股數'] }} 股</div></div>
-            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率(成本) {{ r['單次殖利率 (現金/買入價)'] }}<template v-if="r['單次殖利率 (現金/除息前收盤)']"> ・殖利率(除息價) {{ r['單次殖利率 (現金/除息前收盤)'] }}</template></small></div>
           </div>
         </div>
-        </template>
-        <template v-else>
+
+        <!-- ROW 2：走勢圖＋每年每股配息（共用篩選） -->
+        <div class="lg-card" style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="lg-lbl" style="margin:0">走勢圖・每年每股配息</span>
+            <button @click="toggleDivSec('s2')" class="lg-collapse-btn" :title="divSecOpen.s2?'縮小':'展開'">{{ divSecOpen.s2 ? '﹀' : '﹁' }}</button>
+          </div>
+          <div v-show="divSecOpen.s2">
         <div class="lg-card" style="padding:18px">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <span class="lg-lbl" style="margin:0">殖利率分母</span>
             <button @click="divTrendYieldBase='cost'" class="lg-chip" :class="divTrendYieldBase==='cost'?'on':''">成本價</button>
             <button @click="divTrendYieldBase='ex'" class="lg-chip" :class="divTrendYieldBase==='ex'?'on':''">除息前收盤價</button>
             <button @click="divTrendFilterOpen=!divTrendFilterOpen" class="lg-btn out" style="margin-left:auto" :class="divTrendSymbolSet!==null?'on':''"><i class="ph ph-funnel"></i>篩選股票</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <span class="lg-lbl" style="margin:0">年份區間</span>
+            <select v-model="divTrendYearFrom" class="lg-select">
+              <option value="ALL">不限</option>
+              <option v-for="y in uniqueDividendYears" :key="y" :value="y">{{ y }}</option>
+            </select>
+            <span style="color:var(--muted)">至</span>
+            <select v-model="divTrendYearTo" class="lg-select">
+              <option value="ALL">不限</option>
+              <option v-for="y in uniqueDividendYears" :key="y" :value="y">{{ y }}</option>
+            </select>
           </div>
           <div v-if="divTrendFilterOpen" style="margin-bottom:12px;padding:14px;background:#f7f9f4;border-radius:1rem;border:1px solid rgba(88,129,87,.12)">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
@@ -1189,23 +1200,73 @@
               </label>
             </div>
           </div>
-          <div class="lg-chips" style="margin-bottom:12px">
-            <button @click="divTrendYear='ALL'" class="lg-chip" :class="divTrendYear==='ALL'?'on':''">全部年度</button>
-            <button v-for="y in uniqueDividendYears" :key="y" @click="divTrendYear=y" class="lg-chip num-font" :class="String(divTrendYear)===String(y)?'on':''">{{ y }}</button>
-          </div>
-          <div style="height:280px;position:relative">
+          <div class="lg-lbl" style="margin:0 0 6px">季度走勢（配息金額・殖利率）</div>
+          <div style="height:260px;position:relative;margin-bottom:10px">
             <div v-if="!divTrendHasData" class="lg-empty" style="position:absolute;inset:0;border:none">尚無符合資料</div>
             <canvas id="divTrendChart"></canvas>
           </div>
-          <div v-if="divTrendYearlyYield.length" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px">
+          <div v-if="divTrendYearlyYield.length" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px">
             <div v-for="row in divTrendYearlyYield" :key="row.sym" class="lg-pill num-font">
-              <b>{{ row.sym }} {{ divTrendYear==='ALL'?'':divTrendYear }} 年化</b>{{ row.yield.toFixed(2) }}%
+              <b>{{ row.sym }} 年化</b>{{ row.yield.toFixed(2) }}%
             </div>
           </div>
+          <div class="lg-lbl" style="margin:0 0 6px">每年每股合計配息（跟持有張數無關）</div>
+          <div style="height:220px;position:relative">
+            <div v-if="!divTrendHasData" class="lg-empty" style="position:absolute;inset:0;border:none">尚無符合資料</div>
+            <canvas id="divYearlyPerShareChart"></canvas>
+          </div>
         </div>
-        </template>
+          </div>
+        </div>
+
+        <!-- ROW 3：明細表 -->
+        <div class="lg-card" style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="lg-lbl" style="margin:0">明細表</span>
+            <button @click="toggleDivSec('s3')" class="lg-collapse-btn" :title="divSecOpen.s3?'縮小':'展開'">{{ divSecOpen.s3 ? '﹀' : '﹁' }}</button>
+          </div>
+          <div v-show="divSecOpen.s3">
+        <div class="lg-sec"><h2>明細</h2><span>BY YEAR</span><div class="r"></div>
+          <div class="lg-chips"><button @click="dividendFilter.year='ALL'" class="lg-chip" :class="dividendFilter.year==='ALL'?'on':''">全部</button>
+            <button v-for="y in uniqueDividendYears" :key="y" @click="dividendFilter.year=y" class="lg-chip num-font" :class="String(dividendFilter.year)===String(y)?'on':''">{{ y }}</button></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin:-4px 0 12px;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:700;color:#888">排序</span>
+          <button @click="tblSortToggle('dividends','發放日')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='發放日'?'on':''">發放日<i v-if="tblSortIcon('dividends','發放日')" :class="tblSortIcon('dividends','發放日')" style="margin-left:4px"></i></button>
+          <button @click="tblSortToggle('dividends','實際領取金額')" class="lg-chip" :class="tblSortState['dividends']&&tblSortState['dividends'].key==='實際領取金額'?'on':''">金額<i v-if="tblSortIcon('dividends','實際領取金額')" :class="tblSortIcon('dividends','實際領取金額')" style="margin-left:4px"></i></button>
+        </div>
+        <div v-if="!filteredDividendList.length" class="lg-empty">沒有符合的資料</div>
+        <div v-else class="lg-ledger">
+          <div v-for="(r,k) in filteredDividendList" :key="k" class="lg-row">
+            <div class="l"><div class="nm">{{ r['股票名稱'] }}<span class="code">{{ r['股票代碼'] }}</span></div>
+              <div class="sub num-font">除息 {{ r['除息日'] || '—' }}・發放 {{ r['發放日'] || '—' }}・每股 {{ r['現金股利 (元/股)'] }}・持有 {{ r['除息日持股數'] }} 股</div></div>
+            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率(成本) {{ r['單次殖利率 (現金/買入價)'] }}<template v-if="r['單次殖利率 (現金/除息前收盤)']"> ・殖利率(除息價) {{ r['單次殖利率 (現金/除息前收盤)'] }}</template></small></div>
+          </div>
+        </div>
+          </div>
+        </div>
       </template>
     </div>
+
+    <!-- 歷年現金股利 → 當年每月明細彈窗 -->
+    <transition name="fade">
+      <div v-if="showDivYearDetailModal" class="modal-backdrop" @click.self="showDivYearDetailModal=false">
+        <transition name="modal">
+          <div class="modal-sheet">
+            <div class="modal-handle"></div>
+            <div style="padding:20px 20px 0;display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+              <h3 style="font-weight:700;color:#3a5a40;font-size:16px">{{ divYearDetailYear }} 年每月現金股利</h3>
+              <button @click="showDivYearDetailModal=false" style="width:30px;height:30px;border-radius:50%;background:#f0f0f0;display:flex;align-items:center;justify-content:center;color:#666;flex-shrink:0;border:none;cursor:pointer"><i class="ph ph-x" style="font-size:16px"></i></button>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:16px 20px 20px">
+              <div v-for="m in divYearDetailMonths" :key="m.month" style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0;font-size:13px">
+                <span style="color:#666">{{ divYearDetailYear }}/{{ m.month }}</span>
+                <span class="num-font" style="font-weight:700;color:#3a5a40">{{ m.amount ? fmtInt(m.amount) : '—' }}</span>
+              </div>
+            </div>
+          </div>
+        </transition>
+      </div>
+    </transition>
 
     <!-- ══ 定期定額（手帳版） ══ -->
     <div v-if="currentTab==='dca'" class="lg-page">
@@ -2840,6 +2901,34 @@ createApp({
       else{const s=new Set(divChartSymbolSet.value);s.has(sym)?s.delete(sym):s.add(sym);divChartSymbolSet.value=s.size===all.length?null:s;}
     };
     const dcSymActive = sym => divChartSymbolSet.value===null||divChartSymbolSet.value.has(sym);
+
+    // ── 點年度長條 → 彈窗看該年每月現金股利明細（實際收到的金額，依持股張數）──
+    const showDivYearDetailModal = ref(false);
+    const divYearDetailYear = ref('');
+    const divYearDetailMonths = ref([]); // [{month:'01', amount:number}]
+    const openDivYearDetailModal = yr => {
+      const kY=findKey(['年度','Year']);
+      const kA=findKey(['金額','Amount','Total']);
+      const kPayDate=findKey(['發放日','Pay']);
+      if(!kY||!kA) return;
+      const map={};
+      for(let m=1;m<=12;m++) map[String(m).padStart(2,'0')]=0;
+      listData.value.forEach(r=>{
+        if(String(r[kY]||'').trim()!==String(yr)) return;
+        if(divChartSymbolSet.value!==null){
+          const kS=findKey(['代碼','Symbol']);
+          if(!divChartSymbolSet.value.has(String(r[kS]||''))) return;
+        }
+        const dateStr=String(r[kPayDate]||'').trim();
+        const mm=dateStr.match(/^\d{4}\/(\d{2})/);
+        if(!mm) return;
+        const v=parseFloat(String(r[kA]||'').replace(/,/g,''))||0;
+        map[mm[1]]=(map[mm[1]]||0)+v;
+      });
+      divYearDetailYear.value=String(yr);
+      divYearDetailMonths.value=Object.keys(map).sort().map(m=>({month:m,amount:Math.round(map[m])}));
+      showDivYearDetailModal.value=true;
+    };
     let divChart=null;
     const renderDivChart=()=>{
       if(currentTab.value!=='dividends') return;
@@ -2850,10 +2939,12 @@ createApp({
       const isMob=window.innerWidth<640;
       divChart=new Chart(canvasEl,{
         type:'bar',
-        data:{labels,datasets:[{label:'年度股利',data,backgroundColor:'#dda15e',borderColor:'#dda15e',borderRadius:6,barPercentage:.6}]},
+        data:{labels,datasets:[{label:'年度股利',data,backgroundColor:'#9c8aa5',borderColor:'#9c8aa5',borderRadius:6,barPercentage:.6}]},
         options:{responsive:true,maintainAspectRatio:false,
+          onClick:(evt,els)=>{ if(els&&els.length){ const idx=els[0].index; openDivYearDetailModal(labels[idx]); } },
+          onHover:(evt,els)=>{ evt.native.target.style.cursor = (els&&els.length)?'pointer':'default'; },
           plugins:{
-            datalabels:{display:!isMob,anchor:'end',align:'end',color:'#bc6c25',font:{size:9,weight:'bold'},formatter:v=>v?new Intl.NumberFormat('en-US').format(v):''},
+            datalabels:{display:!isMob,anchor:'end',align:'end',color:'#6d5f76',font:{size:9,weight:'bold'},formatter:v=>v?new Intl.NumberFormat('en-US').format(v):''},
             legend:{display:false},
             tooltip:{callbacks:{label:c=>'股利：'+fmtInt(c.parsed.y)}}
           },
@@ -2871,8 +2962,14 @@ createApp({
     // ── 股利走勢圖（配息金額＋殖利率，可切換成本價/除息前收盤價）──
     const divSubTab = ref('summary');
     const divTrendYieldBase = ref('cost'); // 'cost' | 'ex'
-    const divTrendYear = ref('ALL');
-    const DIV_TREND_COLORS = ['#2a6f97','#bc4749','#588157','#e09f3e','#6d4c9f','#c9184a','#2f9c95','#8d5524','#457b9d','#9d4edd'];
+    // 年份區間篩選（走勢圖／每年每股配息共用）：'ALL' 或 {from,to}
+    const divTrendYearFrom = ref('ALL');
+    const divTrendYearTo = ref('ALL');
+    // 莫蘭迪霧灰色調色盤：飽和度低、偏灰調的多色組合，不限綠橘兩色
+    const DIV_TREND_COLORS = ['#8a8b7c','#b5876b','#7d94a0','#a67b8a','#8fa087','#9c8aa5','#b09a7a','#7a9494','#ab8378','#8788a6'];
+    // 各區塊收合狀態
+    const divSecOpen = ref({ s1:true, s2:true, s3:true });
+    const toggleDivSec = k => { divSecOpen.value[k] = !divSecOpen.value[k]; };
     // 走勢圖預設只顯示這幾檔高股息 ETF；背景資料照常全部收集，之後要加其他代號隨時可在篩選面板勾選
     const DIV_TREND_DEFAULT_SYMS = ['0056','00878','00919'];
     const divTrendFilterOpen = ref(false);
@@ -2907,7 +3004,8 @@ createApp({
     });
     const divTrendFiltered = computed(()=>{
       let d=divTrendRaw.value.filter(r=>divTrendSymbols.value.includes(r.sym));
-      if(divTrendYear.value!=='ALL') d=d.filter(r=>String(r.year)===String(divTrendYear.value));
+      if(divTrendYearFrom.value!=='ALL') d=d.filter(r=>String(r.year)>=String(divTrendYearFrom.value));
+      if(divTrendYearTo.value!=='ALL') d=d.filter(r=>String(r.year)<=String(divTrendYearTo.value));
       return d.sort((a,b)=>a.exDate.localeCompare(b.exDate));
     });
     const divTrendHasData = computed(()=>divTrendFiltered.value.length>0);
@@ -2920,9 +3018,51 @@ createApp({
       });
       return Array.from(map.entries()).map(([sym,yield_])=>({sym,yield:yield_})).sort((a,b)=>a.sym.localeCompare(b.sym));
     });
+    // ── 每年每股合計配息（跟持有張數無關；X 軸＝年度，跟走勢圖共用股票／年份區間篩選）──
+    const divYearlyPerShare = computed(()=>{
+      const map=new Map(); // sym -> {year -> cashSum}
+      divTrendFiltered.value.forEach(r=>{
+        if(!map.has(r.sym)) map.set(r.sym,{});
+        const yr=map.get(r.sym);
+        yr[r.year]=(yr[r.year]||0)+r.cash;
+      });
+      return map;
+    });
+    let divYearlyPerShareChart=null;
+    const renderDivYearlyPerShareChart=()=>{
+      if(currentTab.value!=='dividends') return;
+      const canvasEl=document.getElementById('divYearlyPerShareChart'); if(!canvasEl) return;
+      if(divYearlyPerShareChart){divYearlyPerShareChart.destroy();divYearlyPerShareChart=null;}
+      const syms=divTrendSymbols.value;
+      const map=divYearlyPerShare.value;
+      const yearsSet=new Set(); map.forEach(yr=>Object.keys(yr).forEach(y=>yearsSet.add(y)));
+      const labels=[...yearsSet].sort();
+      if(!labels.length||!syms.length) return;
+      const datasets=syms.map((sym,i)=>({
+        label:sym,
+        data:labels.map(y=>{ const yr=map.get(sym); return yr&&yr[y]!=null?Math.round(yr[y]*100)/100:0; }),
+        backgroundColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length], borderRadius:4,
+      }));
+      divYearlyPerShareChart=new Chart(canvasEl,{
+        type:'bar',
+        data:{labels,datasets},
+        options:{responsive:true,maintainAspectRatio:false,
+          plugins:{
+            datalabels:{display:false},
+            legend:{display:true,labels:{boxWidth:10,font:{size:10}}},
+            tooltip:{callbacks:{label:c=>c.dataset.label+'：'+fmtPrice(c.parsed.y)+' 元/股'}}
+          },
+          scales:{
+            y:{beginAtZero:true,title:{display:false},grid:{color:'rgba(240,240,235,.8)'},ticks:{font:{size:10}}},
+            x:{grid:{display:false},ticks:{font:{size:10}}}
+          }
+        },
+      });
+    };
+    Vue.watch(()=>[divTrendFiltered.value,divTrendSymbols.value],()=>{Vue.nextTick(renderDivYearlyPerShareChart);},{deep:true});
     let divTrendChart=null;
     const renderDivTrendChart=()=>{
-      if(currentTab.value!=='dividends'||divSubTab.value!=='trend') return;
+      if(currentTab.value!=='dividends') return;
       const canvasEl=document.getElementById('divTrendChart'); if(!canvasEl) return;
       if(divTrendChart){divTrendChart.destroy();divTrendChart=null;}
       const rows=divTrendFiltered.value; if(!rows.length) return;
@@ -2976,7 +3116,7 @@ createApp({
       });
     };
     Vue.watch(()=>[divTrendFiltered.value,divTrendYieldBase.value],()=>{Vue.nextTick(renderDivTrendChart);},{deep:true});
-    Vue.watch(divSubTab,t=>{if(t==='trend')Vue.nextTick(()=>setTimeout(renderDivTrendChart,150));});
+    Vue.watch(()=>currentTab.value,t=>{if(t==='dividends')Vue.nextTick(()=>setTimeout(()=>{renderDivTrendChart();renderDivYearlyPerShareChart();},150));});
 
     const groupedDcaList = computed(() => {
       if (currentTab.value!=='dca'||!listData.value.length) return [];
@@ -4165,7 +4305,8 @@ createApp({
       holdingsFilterOpen,holdingsFilterSelected,holdingsAllStockOptions,holdingsFilterIsSelected,holdingsFilterSelectAll,holdingsFilterDeselectAll,holdingsFilterToggle,
       dividendFilter,uniqueDividendYears,dividendHeaders,filteredDividendList,totalDividendAmount,
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
-      divSubTab,divTrendYieldBase,divTrendYear,divTrendHasData,divTrendYearlyYield,
+      showDivYearDetailModal,divYearDetailYear,divYearDetailMonths,
+      divSubTab,divTrendYieldBase,divTrendYearFrom,divTrendYearTo,divTrendHasData,divTrendYearlyYield,divSecOpen,toggleDivSec,
       divTrendFilterOpen,divTrendSymbolSet,divTrendAllSymbols,dtToggleSym,dtSymActive,
       groupedDcaList,dcaListActive,dcaListEnded,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
