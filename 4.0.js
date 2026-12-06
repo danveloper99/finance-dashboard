@@ -1609,6 +1609,16 @@ function backfillExDividendYield_() {
   Logger.log(`股利狀況：回補完成，共更新 ${updated} 筆`);
 }
 
+/**
+ * 手動執行用的外殼：backfillExDividendYield_ 結尾有底線，GAS 編輯器的
+ * 「選取函式執行」下拉選單不會列出結尾底線的函式，所以包一層沒有底線的
+ * 函式讓它能被手動選取執行一次。執行完這個一次性回補後，這個外殼跟
+ * backfillExDividendYield_ 都可以留著不用管，之後也不會自動再被呼叫。
+ */
+function runBackfillExDividendYield() {
+  backfillExDividendYield_();
+}
+
 function appendStockBonusToTrades_(rows, C) {
   if (!rows || !rows.length) return;
   const sh = ensureSheetWithHeader_(C.SHEET_TRADES || '交易紀錄', []);
