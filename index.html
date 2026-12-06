@@ -1166,8 +1166,8 @@
         <div class="lg-card" style="padding:18px">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <span class="lg-lbl" style="margin:0">殖利率分母</span>
-            <button @click="divTrendYieldBase='cost'" class="lg-chip" :class="divTrendYieldBase==='cost'?'on':''">成本價</button>
-            <button @click="divTrendYieldBase='ex'" class="lg-chip" :class="divTrendYieldBase==='ex'?'on':''">除息前收盤價</button>
+            <button @click="toggleDivTrendYieldBase('cost')" class="lg-chip" :class="divTrendYieldBase.cost?'on':''"><i class="ph" :class="divTrendYieldBase.cost?'ph-check-square':'ph-square'" style="margin-right:4px"></i>成本價</button>
+            <button @click="toggleDivTrendYieldBase('ex')" class="lg-chip" :class="divTrendYieldBase.ex?'on':''"><i class="ph" :class="divTrendYieldBase.ex?'ph-check-square':'ph-square'" style="margin-right:4px"></i>除息前收盤價</button>
             <button @click="divTrendFilterOpen=!divTrendFilterOpen" class="lg-btn out" style="margin-left:auto" :class="divTrendSymbolSet!==null?'on':''"><i class="ph ph-funnel"></i>篩選股票</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
@@ -1206,8 +1206,8 @@
             <canvas id="divTrendChart"></canvas>
           </div>
           <div v-if="divTrendYearlyYield.length" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px">
-            <div v-for="row in divTrendYearlyYield" :key="row.sym" class="lg-pill num-font">
-              <b>{{ row.sym }} 年化</b>{{ row.yield.toFixed(2) }}%
+            <div v-for="(row,ri) in divTrendYearlyYield" :key="row.sym+row.baseLabel+ri" class="lg-pill num-font">
+              <b>{{ row.sym }} 年化{{ (divTrendYieldBase.cost&&divTrendYieldBase.ex) ? '('+row.baseLabel+')' : '' }}</b>{{ row.yield.toFixed(2) }}%
             </div>
           </div>
           <div class="lg-lbl" style="margin:0 0 6px">每年每股合計配息（跟持有張數無關）</div>
@@ -1258,9 +1258,8 @@
               <button @click="showDivYearDetailModal=false" style="width:30px;height:30px;border-radius:50%;background:#f0f0f0;display:flex;align-items:center;justify-content:center;color:#666;flex-shrink:0;border:none;cursor:pointer"><i class="ph ph-x" style="font-size:16px"></i></button>
             </div>
             <div style="flex:1;overflow-y:auto;padding:16px 20px 20px">
-              <div v-for="m in divYearDetailMonths" :key="m.month" style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0;font-size:13px">
-                <span style="color:#666">{{ divYearDetailYear }}/{{ m.month }}</span>
-                <span class="num-font" style="font-weight:700;color:#3a5a40">{{ m.amount ? fmtInt(m.amount) : '—' }}</span>
+              <div style="height:260px;position:relative">
+                <canvas id="divYearDetailChart"></canvas>
               </div>
             </div>
           </div>
@@ -2928,6 +2927,30 @@ createApp({
       divYearDetailYear.value=String(yr);
       divYearDetailMonths.value=Object.keys(map).sort().map(m=>({month:m,amount:Math.round(map[m])}));
       showDivYearDetailModal.value=true;
+      Vue.nextTick(()=>setTimeout(renderDivYearDetailChart,80));
+    };
+    let divYearDetailChart=null;
+    const renderDivYearDetailChart=()=>{
+      const canvasEl=document.getElementById('divYearDetailChart'); if(!canvasEl) return;
+      if(divYearDetailChart){divYearDetailChart.destroy();divYearDetailChart=null;}
+      const months=divYearDetailMonths.value; if(!months.length) return;
+      divYearDetailChart=new Chart(canvasEl,{
+        type:'bar',
+        data:{labels:months.map(m=>divYearDetailYear.value+'/'+m.month),
+          datasets:[{label:'現金股利',data:months.map(m=>m.amount),backgroundColor:'#7a9cab',borderRadius:4,barPercentage:.6}]},
+        options:{responsive:true,maintainAspectRatio:false,
+          plugins:{
+            datalabels:{display:true,anchor:'end',align:'end',color:'#4f7180',font:{size:9,weight:'bold'},formatter:v=>v?new Intl.NumberFormat('en-US').format(v):''},
+            legend:{display:false},
+            tooltip:{callbacks:{label:c=>'股利：'+fmtInt(c.parsed.y)}}
+          },
+          scales:{
+            y:{beginAtZero:true,grid:{color:'rgba(240,240,235,.8)'},ticks:{callback:v=>v===0?'0':(Math.abs(Math.round(v/1000))+'K'),font:{size:10}}},
+            x:{grid:{display:false},ticks:{font:{size:10}}}
+          }
+        },
+        plugins:[ChartDataLabels],
+      });
     };
     let divChart=null;
     const renderDivChart=()=>{
@@ -2939,12 +2962,12 @@ createApp({
       const isMob=window.innerWidth<640;
       divChart=new Chart(canvasEl,{
         type:'bar',
-        data:{labels,datasets:[{label:'年度股利',data,backgroundColor:'#9c8aa5',borderColor:'#9c8aa5',borderRadius:6,barPercentage:.6}]},
+        data:{labels,datasets:[{label:'年度股利',data,backgroundColor:'#7a9cab',borderColor:'#7a9cab',borderRadius:6,barPercentage:.6}]},
         options:{responsive:true,maintainAspectRatio:false,
           onClick:(evt,els)=>{ if(els&&els.length){ const idx=els[0].index; openDivYearDetailModal(labels[idx]); } },
           onHover:(evt,els)=>{ evt.native.target.style.cursor = (els&&els.length)?'pointer':'default'; },
           plugins:{
-            datalabels:{display:!isMob,anchor:'end',align:'end',color:'#6d5f76',font:{size:9,weight:'bold'},formatter:v=>v?new Intl.NumberFormat('en-US').format(v):''},
+            datalabels:{display:!isMob,anchor:'end',align:'end',color:'#4f7180',font:{size:9,weight:'bold'},formatter:v=>v?new Intl.NumberFormat('en-US').format(v):''},
             legend:{display:false},
             tooltip:{callbacks:{label:c=>'股利：'+fmtInt(c.parsed.y)}}
           },
@@ -2961,12 +2984,18 @@ createApp({
 
     // ── 股利走勢圖（配息金額＋殖利率，可切換成本價/除息前收盤價）──
     const divSubTab = ref('summary');
-    const divTrendYieldBase = ref('cost'); // 'cost' | 'ex'
+    // 殖利率分母：多選。true=有勾選，兩個都勾時兩條線都畫（同色不同深淺）
+    const divTrendYieldBase = ref({ cost:true, ex:false });
+    const toggleDivTrendYieldBase = k => {
+      const next = { ...divTrendYieldBase.value, [k]: !divTrendYieldBase.value[k] };
+      if (!next.cost && !next.ex) return; // 至少保留一個
+      divTrendYieldBase.value = next;
+    };
     // 年份區間篩選（走勢圖／每年每股配息共用）：'ALL' 或 {from,to}
     const divTrendYearFrom = ref('ALL');
     const divTrendYearTo = ref('ALL');
-    // 莫蘭迪霧灰色調色盤：飽和度低、偏灰調的多色組合，不限綠橘兩色
-    const DIV_TREND_COLORS = ['#8a8b7c','#b5876b','#7d94a0','#a67b8a','#8fa087','#9c8aa5','#b09a7a','#7a9494','#ab8378','#8788a6'];
+    // 莫蘭迪霧灰色調色盤：亮度稍微拉高、不要太深，避開紫色／桃紅色系，磚紅色用深一點的磚紅
+    const DIV_TREND_COLORS = ['#7a9cab','#c0785f','#8fae85','#d2a24c','#a8a37e','#6e9490','#c98a7a','#9bab6e','#b58d5c','#7f9b7f'];
     // 各區塊收合狀態
     const divSecOpen = ref({ s1:true, s2:true, s3:true });
     const toggleDivSec = k => { divSecOpen.value[k] = !divSecOpen.value[k]; };
@@ -3010,13 +3039,17 @@ createApp({
     });
     const divTrendHasData = computed(()=>divTrendFiltered.value.length>0);
     const divTrendYearlyYield = computed(()=>{
-      const key=divTrendYieldBase.value==='ex'?'yEx':'yCost';
-      const map=new Map();
-      divTrendFiltered.value.forEach(r=>{
-        if(!map.has(r.sym)) map.set(r.sym,0);
-        map.set(r.sym,map.get(r.sym)+(r[key]||0));
+      const bases=[]; if(divTrendYieldBase.value.cost) bases.push({key:'yCost',label:'成本價'}); if(divTrendYieldBase.value.ex) bases.push({key:'yEx',label:'除息價'});
+      const out=[];
+      bases.forEach(b=>{
+        const map=new Map();
+        divTrendFiltered.value.forEach(r=>{
+          if(!map.has(r.sym)) map.set(r.sym,0);
+          map.set(r.sym,map.get(r.sym)+(r[b.key]||0));
+        });
+        Array.from(map.entries()).sort((a,b2)=>a[0].localeCompare(b2[0])).forEach(([sym,yield_])=>out.push({sym,yield:yield_,baseLabel:b.label}));
       });
-      return Array.from(map.entries()).map(([sym,yield_])=>({sym,yield:yield_})).sort((a,b)=>a.sym.localeCompare(b.sym));
+      return out;
     });
     // ── 每年每股合計配息（跟持有張數無關；X 軸＝年度，跟走勢圖共用股票／年份區間篩選）──
     const divYearlyPerShare = computed(()=>{
@@ -3069,8 +3102,11 @@ createApp({
       const qKey = d => { const m=String(d||'').match(/^(\d{4})\/(\d{2})/); if(!m) return String(d||''); return m[1]+' Q'+Math.ceil(parseInt(m[2],10)/3); };
       const labels=[...new Set(rows.map(r=>qKey(r.exDate)))].sort();
       const syms=divTrendSymbols.value;
-      const yieldKey=divTrendYieldBase.value==='ex'?'yEx':'yCost';
+      const bases=[]; if(divTrendYieldBase.value.cost) bases.push({key:'yCost',label:'成本價'}); if(divTrendYieldBase.value.ex) bases.push({key:'yEx',label:'除息價'});
       const hexToRgba=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return 'rgba('+[(n>>16)&255,(n>>8)&255,n&255].join(',')+','+a+')'; };
+      // 同一色系拉淺：把色票往白色混，當兩種分母都勾選時第二條線用較淺的版本區分
+      const lighten=(hex,amt)=>{ const n=parseInt(hex.slice(1),16); const r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+        const mix=c=>Math.round(c+(255-c)*amt); return 'rgb('+[mix(r),mix(g),mix(b)].join(',')+')'; };
       // 同一檔股票在同一季若有不只一次配息，合併成一個點：金額加總、殖利率加總（跟年化殖利率的算法一致）
       // 另外記錄每個「股票＋季度」實際的除息日，滑鼠移上去時顯示
       const exDateLookup={};
@@ -3083,13 +3119,21 @@ createApp({
         data:labels.map(q=>{const ms=rows.filter(x=>x.sym===sym&&qKey(x.exDate)===q); return ms.length?ms.reduce((s,x)=>s+x.cash,0):null;}),
         backgroundColor:hexToRgba(DIV_TREND_COLORS[i%DIV_TREND_COLORS.length],.42), borderRadius:4,
       }));
-      const lineDatasets=syms.map((sym,i)=>({
-        type:'line', label:sym+' 殖利率', yAxisID:'y1', order:1,
-        data:labels.map(q=>{const ms=rows.filter(x=>x.sym===sym&&qKey(x.exDate)===q); return ms.length?ms.reduce((s,x)=>s+(x[yieldKey]||0),0):null;}),
-        borderColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length], borderWidth:2.5,
-        pointBackgroundColor:'#fff', pointBorderColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length], pointBorderWidth:2,
-        tension:.3, spanGaps:true, pointRadius:4, pointHoverRadius:6, fill:false,
-      }));
+      const lineDatasets=[];
+      syms.forEach((sym,i)=>{
+        const baseColor=DIV_TREND_COLORS[i%DIV_TREND_COLORS.length];
+        bases.forEach((b,bi)=>{
+          const color=bi===0?baseColor:lighten(baseColor,.45);
+          lineDatasets.push({
+            type:'line', label:sym+' 殖利率'+(bases.length>1?'('+b.label+')':''), yAxisID:'y1', order:1,
+            data:labels.map(q=>{const ms=rows.filter(x=>x.sym===sym&&qKey(x.exDate)===q); return ms.length?ms.reduce((s,x)=>s+(x[b.key]||0),0):null;}),
+            borderColor:color, borderWidth:2.5, borderDash:bi===0?[]:[5,3],
+            pointBackgroundColor:'#fff', pointBorderColor:color, pointBorderWidth:2,
+            tension:.3, spanGaps:true, pointRadius:4, pointHoverRadius:6, fill:false,
+            _baseSym:sym,
+          });
+        });
+      });
       const isMob=window.innerWidth<640;
       divTrendChart=new Chart(canvasEl,{
         data:{labels,datasets:[...barDatasets,...lineDatasets]},
@@ -4306,7 +4350,7 @@ createApp({
       dividendFilter,uniqueDividendYears,dividendHeaders,filteredDividendList,totalDividendAmount,
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
       showDivYearDetailModal,divYearDetailYear,divYearDetailMonths,
-      divSubTab,divTrendYieldBase,divTrendYearFrom,divTrendYearTo,divTrendHasData,divTrendYearlyYield,divSecOpen,toggleDivSec,
+      divSubTab,divTrendYieldBase,toggleDivTrendYieldBase,divTrendYearFrom,divTrendYearTo,divTrendHasData,divTrendYearlyYield,divSecOpen,toggleDivSec,
       divTrendFilterOpen,divTrendSymbolSet,divTrendAllSymbols,dtToggleSym,dtSymActive,
       groupedDcaList,dcaListActive,dcaListEnded,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
