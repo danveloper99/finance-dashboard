@@ -1572,6 +1572,56 @@ function runFixDividendHeaders() {
 }
 
 /**
+ * 一次性修正：00878 2023/08/16 除息那筆「現金股利 (元/股)」被記成 0.70，
+ * 實際應該是 0.35（使用者確認金額加倍）。只更新這一列比對到的欄位，
+ * 其餘列完全不動。執行後會把對應的加總/領取金額/兩種殖利率一併重算。
+ * 結尾無底線，會出現在 GAS 下拉選單，手動執行一次即可。
+ */
+function runFixDividend00878_20230816() {
+  const C = getCfg_();
+  const ss = getSS_();
+  const shOut = ss.getSheetByName(C.SHEET_DIV || '股利狀況');
+  if (!shOut || shOut.getLastRow() < 2) { Logger.log('股利狀況：無資料'); return; }
+
+  const lastRow = shOut.getLastRow(), lastCol = shOut.getLastColumn();
+  const headers = shOut.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  const col = name => headers.indexOf(name) + 1;
+  const cSym = col('股票代碼'), cExDate = col('除息日'), cCash = col('現金股利 (元/股)'),
+        cShares = col('除息日持股數'), cTotal = col('現金總股息'), cNet = col('實際領取金額 (扣除每筆手續費10元)'),
+        cAvgBuy = col('平均成交價'), cYieldCost = col('個人殖利率 (現金/買入價)'),
+        cExPrev = col('除息前一日收盤價'), cYieldEx = col('除息價殖利率 (現金/除息前收盤)');
+  if (!cSym || !cExDate || !cCash) { Logger.log('股利狀況：找不到必要欄位，請先執行 runFixDividendHeaders'); return; }
+
+  const data = shOut.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  let fixedCount = 0;
+  data.forEach((r, i) => {
+    const sym = String(r[cSym - 1] || '').trim();
+    const exDate = toYMDslash_(r[cExDate - 1] || '');
+    if (sym !== '00878' || exDate !== '2023/08/16') return;
+
+    const rowNum = i + 2;
+    const correctCash = 0.35;
+    const shares = Number(r[cShares - 1] || 0);
+    const total = round2_(correctCash * shares);
+    const net = round2_(total - 10);
+    const avgBuy = Number(r[cAvgBuy - 1] || 0);
+    const exPrev = cExPrev ? Number(r[cExPrev - 1] || 0) : 0;
+
+    shOut.getRange(rowNum, cCash).setValue(correctCash);
+    if (cShares && cTotal) shOut.getRange(rowNum, cTotal).setValue(total);
+    if (cNet) shOut.getRange(rowNum, cNet).setValue(net);
+    if (cYieldCost && avgBuy > 0) shOut.getRange(rowNum, cYieldCost).setValue(round4_(correctCash / avgBuy)).setNumberFormat('0.00%');
+    if (cYieldEx && exPrev > 0) shOut.getRange(rowNum, cYieldEx).setValue(round4_(correctCash / exPrev)).setNumberFormat('0.00%');
+
+    fixedCount++;
+    Logger.log(`已修正第 ${rowNum} 列：00878 2023/08/16，現金股利 0.70 → 0.35，現金總股息 → ${total}，實際領取金額 → ${net}`);
+  });
+
+  if (!fixedCount) Logger.log('股利狀況：沒有找到符合「00878 + 除息日 2023/08/16」的列，請確認資料是否已變動');
+  else clearDashCache_ && clearDashCache_();
+}
+
+/**
  * 一次性回補：補上《股利狀況》舊資料中缺少的「除息前一日收盤價」「除息價殖利率」。
  * 只處理這兩欄是空白的舊紀錄，不會重跑整份股利資料，也不影響其他欄位。
  * 手動從 GAS 編輯器執行一次即可；之後 updateDividendsFromFinMind 會自動處理新資料。
