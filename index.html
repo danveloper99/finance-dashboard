@@ -2936,7 +2936,7 @@ createApp({
             datalabels:{display:false},
             legend:{display:true,labels:{boxWidth:10,font:{size:10}}},
             tooltip:{callbacks:{
-              label:c=>c.dataset.label+'：'+(c.dataset.yAxisID==='y1'?c.parsed.y.toFixed(2)+'%':fmtInt(c.parsed.y)),
+              label:c=>c.dataset.label+'：'+(c.dataset.yAxisID==='y1'?c.parsed.y.toFixed(2)+'%':fmtPrice(c.parsed.y)),
               afterLabel:c=>{
                 const sym=String(c.dataset.label||'').split(' ')[0];
                 const d=exDateLookup[sym]&&exDateLookup[sym][c.label];
