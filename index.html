@@ -284,6 +284,12 @@
     .lg-row .v small{display:block;font-size:12px;font-weight:600}
     .lg-row .wbar{grid-column:1/-1;height:3px;border-radius:2px;background:var(--paper-2);overflow:hidden;margin-top:4px}
     .lg-row .wbar i{display:block;height:100%;background:var(--moss);border-radius:2px}
+    @media(max-width:480px){
+      .lg-row{grid-template-columns:1fr;gap:6px;padding:12px 14px}
+      .lg-row .v{text-align:left;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+      .lg-row .v small{display:inline-block;font-size:11.5px}
+      .lg-row .sub{line-height:1.5}
+    }
     .lg-detail{background:var(--paper);padding:8px 18px 12px;border-bottom:1px solid rgba(217,211,194,.6)}
     .lg-dt-row{display:grid;grid-template-columns:1.2fr 1fr .8fr .8fr 1fr;gap:8px;font-size:12.5px;padding:5px 0;border-bottom:1px dashed var(--rule)}
     .lg-dt-row:last-child{border-bottom:none}
@@ -1243,7 +1249,7 @@
           <div v-for="(r,k) in filteredDividendList" :key="k" class="lg-row">
             <div class="l"><div class="nm">{{ r['股票名稱'] }}<span class="code">{{ r['股票代碼'] }}</span></div>
               <div class="sub num-font">除息 {{ r['除息日'] || '—' }}・發放 {{ r['發放日'] || '—' }}・每股 {{ r['現金股利 (元/股)'] }}・持有 {{ r['除息日持股數'] }} 股</div></div>
-            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率(成本) {{ r['單次殖利率 (現金/買入價)'] }}<template v-if="r['單次殖利率 (現金/除息前收盤)']"> ・殖利率(除息價) {{ r['單次殖利率 (現金/除息前收盤)'] }}</template></small></div>
+            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率 {{ r['單次殖利率 (現金/買入價)'] }}</small></div>
           </div>
         </div>
           </div>
