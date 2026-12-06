@@ -1320,9 +1320,18 @@ function updateDividendsFromFinMind() {
   const headers = [
     '股票代碼','股票名稱','股利所屬年度','除息日','現金股利發放日',
     '現金股利 (元/股)','除息日持股數','現金總股息',
-    '實際領取金額 (扣除每筆手續費10元)','平均成交價','個人殖利率 (現金/買入價)','備註'
+    '實際領取金額 (扣除每筆手續費10元)','平均成交價','個人殖利率 (現金/買入價)',
+    '除息前一日收盤價','除息價殖利率 (現金/除息前收盤)','備註'
   ];
   const shOut = ensureSheetWithHeader_(C.SHEET_DIV, headers);
+  // 若舊表格只有前 12 欄（尚無「除息前一日收盤價」「除息價殖利率」），自動補上表頭文字（不動既有資料）
+  if (shOut.getLastRow() > 0) {
+    const existingHeader = shOut.getRange(1, 1, 1, shOut.getLastColumn()).getValues()[0].map(h => String(h || '').trim());
+    if (existingHeader.length < headers.length) {
+      shOut.getRange(1, existingHeader.length + 1, 1, headers.length - existingHeader.length)
+        .setValues([headers.slice(existingHeader.length)]);
+    }
+  }
 
   // 1. 建立現有資料快取 (防止重複) - 修正比對邏輯
   const existingDivKeys = new Set();
@@ -1399,6 +1408,22 @@ function updateDividendsFromFinMind() {
   const slice = filteredSymbols.slice(cur, cur + perRun);
   if (!slice.length) { Logger.log('DIV: 無可處理之代號'); return; }
 
+  // 除息價殖利率：批次抓這批代號的股價歷史，之後依除息日往前找最近一個交易日收盤價
+  const priceHistBySym = finmindFetchAll_(
+    slice.map(sym => ({ key: sym, dataset: 'TaiwanStockPrice', id: sym, start: '2015-01-01' })),
+    C.FINMIND_TOKEN || ''
+  );
+  const priceBeforeDate_ = (sym, exDate) => {
+    const rows = priceHistBySym[sym] || [];
+    let best = null;
+    for (const r of rows) {
+      const d = toYMDslash_(r.date || '');
+      if (!d || d >= exDate) continue;
+      if (!best || d > best.date) best = { date: d, close: Number(r.close || 0) };
+    }
+    return (best && best.close > 0) ? best.close : 0;
+  };
+
   const rowsToAppend = [];
 
   for (const sym of slice) {
@@ -1450,6 +1475,12 @@ function updateDividendsFromFinMind() {
         myYield    = (avgBuyAtEx > 0) ? round4_(cashPerShare / avgBuyAtEx) : '';
       }
 
+      let exPrevClose = 0, exYield = '';
+      if (cashPerShare > 0) {
+        exPrevClose = priceBeforeDate_(sym, exDate);
+        exYield     = (exPrevClose > 0) ? round4_(cashPerShare / exPrevClose) : '';
+      }
+
       // ★★★ 修正點：寫入前標準化 FixedSym (2碼->4碼, 3碼->5碼) ★★★
       let fixedSym = sym;
       if (/^\d{1,3}$/.test(fixedSym)) {
@@ -1467,9 +1498,11 @@ function updateDividendsFromFinMind() {
         qtyAtEx,      
         cashTotal,    
         actualCash,   
-        (avgBuyAtEx > 0 ? round2_(avgBuyAtEx) : ''), 
-        myYield,      
-        ''            
+        (avgBuyAtEx > 0 ? round2_(avgBuyAtEx) : ''),
+        myYield,
+        (exPrevClose > 0 ? round2_(exPrevClose) : ''),
+        exYield,
+        ''
       ]);
     });
     Utilities.sleep(Number(C.DIV_THROTTLE_MS || 1000));
@@ -1486,7 +1519,9 @@ function updateDividendsFromFinMind() {
     // 3. 設定其他數值格式
     shOut.getRange(startRow, 6, rowsToAppend.length, 1).setNumberFormat('0.00'); // 現金股利
     shOut.getRange(startRow, 8, rowsToAppend.length, 2).setNumberFormat('0.00'); // 總額/實領
-    shOut.getRange(startRow, 11, rowsToAppend.length, 1).setNumberFormat('0.00%'); // 殖利率
+    shOut.getRange(startRow, 11, rowsToAppend.length, 1).setNumberFormat('0.00%'); // 個人殖利率（買入價）
+    shOut.getRange(startRow, 12, rowsToAppend.length, 1).setNumberFormat('0.00'); // 除息前一日收盤價
+    shOut.getRange(startRow, 13, rowsToAppend.length, 1).setNumberFormat('0.00%'); // 除息價殖利率
   }
   
   let next = Number(props.getProperty(CUR_KEY) || 0) + slice.length;
@@ -1498,6 +1533,80 @@ function updateDividendsFromFinMind() {
 function resetDividendBatchCursor() {
   getProps_().deleteProperty('DIV_CURSOR');
   Logger.log('已重置股利分批游標。');
+}
+
+/**
+ * 一次性回補：補上《股利狀況》舊資料中缺少的「除息前一日收盤價」「除息價殖利率」。
+ * 只處理這兩欄是空白的舊紀錄，不會重跑整份股利資料，也不影響其他欄位。
+ * 手動從 GAS 編輯器執行一次即可；之後 updateDividendsFromFinMind 會自動處理新資料。
+ */
+function backfillExDividendYield_() {
+  const C = getCfg_();
+  const ss = getSS_();
+  const shOut = ss.getSheetByName(C.SHEET_DIV || '股利狀況');
+  if (!shOut || shOut.getLastRow() < 2) { Logger.log('股利狀況：無資料可回補'); return; }
+
+  const lastRow = shOut.getLastRow(), lastCol = shOut.getLastColumn();
+  const headers = shOut.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim());
+  const colSym = headers.indexOf('股票代碼') + 1;
+  const colExDate = headers.indexOf('除息日') + 1;
+  const colCash = headers.indexOf('現金股利 (元/股)') + 1;
+  const colPrevClose = headers.indexOf('除息前一日收盤價') + 1;
+  const colExYield = headers.indexOf('除息價殖利率 (現金/除息前收盤)') + 1;
+  if (!colSym || !colExDate || !colCash || !colPrevClose || !colExYield) {
+    Logger.log('股利狀況：找不到必要欄位，請確認表頭是否包含「除息前一日收盤價」「除息價殖利率 (現金/除息前收盤)」');
+    return;
+  }
+
+  const data = shOut.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  const needSyms = new Set();
+  data.forEach(r => {
+    if (!r[colPrevClose - 1] && Number(r[colCash - 1] || 0) > 0) needSyms.add(String(r[colSym - 1] || '').trim());
+  });
+  if (!needSyms.size) { Logger.log('股利狀況：沒有需要回補的紀錄'); return; }
+
+  Logger.log(`股利狀況：需回補 ${needSyms.size} 檔代號的除息價殖利率`);
+  const priceHistBySym = finmindFetchAll_(
+    Array.from(needSyms).map(sym => ({ key: sym, dataset: 'TaiwanStockPrice', id: sym, start: '2010-01-01' })),
+    C.FINMIND_TOKEN || ''
+  );
+  const priceBeforeDate_ = (sym, exDate) => {
+    const rows = priceHistBySym[sym] || [];
+    let best = null;
+    for (const r of rows) {
+      const d = toYMDslash_(r.date || '');
+      if (!d || d >= exDate) continue;
+      if (!best || d > best.date) best = { date: d, close: Number(r.close || 0) };
+    }
+    return (best && best.close > 0) ? best.close : 0;
+  };
+
+  let updated = 0;
+  const outPrev = [], outYield = [];
+  data.forEach(r => {
+    const sym = String(r[colSym - 1] || '').trim();
+    const exDate = toYMDslash_(r[colExDate - 1] || '');
+    const cash = Number(r[colCash - 1] || 0);
+    if (r[colPrevClose - 1] || cash <= 0 || !sym || !exDate) { outPrev.push(['']); outYield.push(['']); return; }
+    const prevClose = priceBeforeDate_(sym, exDate);
+    if (prevClose > 0) {
+      outPrev.push([round2_(prevClose)]);
+      outYield.push([round4_(cash / prevClose)]);
+      updated++;
+    } else {
+      outPrev.push(['']); outYield.push(['']);
+    }
+  });
+
+  // 只覆寫原本是空白的儲存格：先讀出目前值，用新值補洞再整欄寫回，避免動到已有資料
+  const curPrev = shOut.getRange(2, colPrevClose, lastRow - 1, 1).getValues();
+  const curYield = shOut.getRange(2, colExYield, lastRow - 1, 1).getValues();
+  const mergedPrev = curPrev.map((v, i) => [v[0] || outPrev[i][0]]);
+  const mergedYield = curYield.map((v, i) => [v[0] || outYield[i][0]]);
+  shOut.getRange(2, colPrevClose, lastRow - 1, 1).setValues(mergedPrev).setNumberFormat('0.00');
+  shOut.getRange(2, colExYield, lastRow - 1, 1).setValues(mergedYield).setNumberFormat('0.00%');
+
+  Logger.log(`股利狀況：回補完成，共更新 ${updated} 筆`);
 }
 
 function appendStockBonusToTrades_(rows, C) {

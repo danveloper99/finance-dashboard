@@ -1096,6 +1096,11 @@
       </div>
       <div v-if="listLoading" class="lg-loading"><i class="ph ph-spinner spin"></i>讀取中…</div>
       <template v-else>
+        <div style="display:flex;gap:8px;margin-bottom:14px">
+          <button @click="divSubTab='summary'" class="lg-chip" :class="divSubTab==='summary'?'on':''"><i class="ph ph-list-bullets" style="margin-right:4px"></i>明細</button>
+          <button @click="divSubTab='trend'" class="lg-chip" :class="divSubTab==='trend'?'on':''"><i class="ph ph-chart-line" style="margin-right:4px"></i>走勢圖</button>
+        </div>
+        <template v-if="divSubTab==='summary'">
         <div class="lg-split">
           <div class="lg-card" style="padding:0;overflow:hidden">
             <div style="padding:18px 18px 0">
@@ -1154,9 +1159,51 @@
           <div v-for="(r,k) in filteredDividendList" :key="k" class="lg-row">
             <div class="l"><div class="nm">{{ r['股票名稱'] }}<span class="code">{{ r['股票代碼'] }}</span></div>
               <div class="sub num-font">除息 {{ r['除息日'] || '—' }}・發放 {{ r['發放日'] || '—' }}・每股 {{ r['現金股利 (元/股)'] }}・持有 {{ r['除息日持股數'] }} 股</div></div>
-            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率 {{ r['單次殖利率 (現金/買入價)'] }}</small></div>
+            <div class="v num-font up">{{ r['實際領取金額'] }}<small style="color:var(--muted)">殖利率(成本) {{ r['單次殖利率 (現金/買入價)'] }}<template v-if="r['單次殖利率 (現金/除息前收盤)']"> ・殖利率(除息價) {{ r['單次殖利率 (現金/除息前收盤)'] }}</template></small></div>
           </div>
         </div>
+        </template>
+        <template v-else>
+        <div class="lg-card" style="padding:18px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <span class="lg-lbl" style="margin:0">殖利率分母</span>
+            <button @click="divTrendYieldBase='cost'" class="lg-chip" :class="divTrendYieldBase==='cost'?'on':''">成本價</button>
+            <button @click="divTrendYieldBase='ex'" class="lg-chip" :class="divTrendYieldBase==='ex'?'on':''">除息前收盤價</button>
+            <button @click="divChartFilterOpen=!divChartFilterOpen" class="lg-btn out" style="margin-left:auto" :class="divChartSymbolSet!==null?'on':''"><i class="ph ph-funnel"></i>篩選股票</button>
+          </div>
+          <div v-if="divChartFilterOpen" style="margin-bottom:12px;padding:14px;background:#f7f9f4;border-radius:1rem;border:1px solid rgba(88,129,87,.12)">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+              <span style="font-size:12px;font-weight:700;color:#588157"><i class="ph ph-tag" style="font-size:13px;margin-right:4px"></i>股票代碼</span>
+              <div style="display:flex;gap:5px">
+                <button @click="divChartSymbolSet=null" style="font-size:11px;font-weight:700;color:#3a5a40;background:#f0f4ee;border:1px solid #c5d9c5;border-radius:7px;padding:3px 10px;cursor:pointer">全選</button>
+                <button @click="divChartSymbolSet=new Set()" style="font-size:11px;font-weight:700;color:#888;background:#f5f5f5;border:1px solid #ddd;border-radius:7px;padding:3px 10px;cursor:pointer">全清</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:130px;overflow-y:auto">
+              <label v-for="sym in divAllSymbols" :key="sym"
+                :style="dcSymActive(sym)?'background:#dda15e;color:white;border-color:#dda15e':'background:white;color:#555;border-color:#dad7cd'"
+                style="display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border:1.5px solid;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;user-select:none;transition:all .15s"
+                @click="dcToggleSym(sym)">
+                <i class="ph" :class="dcSymActive(sym)?'ph-check-square':'ph-square'" style="font-size:12px"></i>
+                {{ sym }}
+              </label>
+            </div>
+          </div>
+          <div class="lg-chips" style="margin-bottom:12px">
+            <button @click="divTrendYear='ALL'" class="lg-chip" :class="divTrendYear==='ALL'?'on':''">全部年度</button>
+            <button v-for="y in uniqueDividendYears" :key="y" @click="divTrendYear=y" class="lg-chip num-font" :class="String(divTrendYear)===String(y)?'on':''">{{ y }}</button>
+          </div>
+          <div style="height:280px;position:relative">
+            <div v-if="!divTrendHasData" class="lg-empty" style="position:absolute;inset:0;border:none">尚無符合資料</div>
+            <canvas id="divTrendChart"></canvas>
+          </div>
+          <div v-if="divTrendYearlyYield.length" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px">
+            <div v-for="row in divTrendYearlyYield" :key="row.sym" class="lg-pill num-font">
+              <b>{{ row.sym }} {{ divTrendYear==='ALL'?'':divTrendYear }} 年化</b>{{ row.yield.toFixed(2) }}%
+            </div>
+          </div>
+        </div>
+        </template>
       </template>
     </div>
 
@@ -2694,7 +2741,7 @@ createApp({
       return terms.some(t=>target.includes(t));
     };
 
-    const dividendHeaders = ['股票代碼','股票名稱','股利年度','現金股利 (元/股)','除息日持股數','實際領取金額','除息日','發放日','平均成交價','單次殖利率 (現金/買入價)'];
+    const dividendHeaders = ['股票代碼','股票名稱','股利年度','現金股利 (元/股)','除息日持股數','實際領取金額','除息日','發放日','平均成交價','單次殖利率 (現金/買入價)','除息前一日收盤價','單次殖利率 (現金/除息前收盤)'];
     const uniqueDividendYears = computed(() => {
       if (currentTab.value!=='dividends') return [];
       const kY=findKey(['年度','Year']); const s=new Set();
@@ -2719,9 +2766,14 @@ createApp({
         m['發放日']=row[findKey(['發放日','Pay'])]||'';
         const rawAvg=parseFloat(String(row[findKey(['平均','Avg'])]||0).replace(/,/g,''))||0;
         m['平均成交價']=fmtDec(rawAvg);
-        let yieldVal=parseFloat(String(row[findKey(['殖利率','Yield'])]||0).replace(/,/g,'').replace('%',''))||0;
+        let yieldVal=parseFloat(String(row[findKey(['個人殖利率','殖利率 (現金/買入價)','Yield'],['除息'])]||0).replace(/,/g,'').replace('%',''))||0;
         if (yieldVal<1&&yieldVal>0) yieldVal*=100;
         m['單次殖利率 (現金/買入價)']=yieldVal.toFixed(2)+'%';
+        const rawExPrevClose=parseFloat(String(row[findKey(['除息前一日收盤價'])]||0).replace(/,/g,''))||0;
+        m['除息前一日收盤價']=rawExPrevClose>0?fmtDec(rawExPrevClose):'';
+        let exYieldVal=parseFloat(String(row[findKey(['除息價殖利率'])]||0).replace(/,/g,'').replace('%',''))||0;
+        if (exYieldVal<1&&exYieldVal>0) exYieldVal*=100;
+        m['單次殖利率 (現金/除息前收盤)']=exYieldVal>0?exYieldVal.toFixed(2)+'%':'';
         return m;
       });
       if (dividendFilter.value.year!=='ALL') d=d.filter(r=>String(r['股利年度'])===String(dividendFilter.value.year));
@@ -2793,6 +2845,88 @@ createApp({
     };
     Vue.watch(()=>divChartData.value,()=>{Vue.nextTick(renderDivChart);},{deep:true});
     Vue.watch(()=>currentTab.value,t=>{if(t==='dividends')Vue.nextTick(()=>setTimeout(renderDivChart,150));});
+
+    // ── 股利走勢圖（配息金額＋殖利率，可切換成本價/除息前收盤價）──
+    const divSubTab = ref('summary');
+    const divTrendYieldBase = ref('cost'); // 'cost' | 'ex'
+    const divTrendYear = ref('ALL');
+    const DIV_TREND_COLORS = ['#4a7c59','#dda15e','#588157','#bc6c25','#3a5a40','#9c6644'];
+    const divTrendRaw = computed(()=>{
+      if(currentTab.value!=='dividends'||!listData.value.length) return [];
+      const kS=findKey(['代碼','Symbol']), kY=findKey(['年度','Year']), kEx=findKey(['除息日'],['持有','股數']);
+      const kCash=findKey(['現金股利','Cash'],['日','總','Amount','發放']);
+      const kYieldCost=findKey(['個人殖利率','殖利率 (現金/買入價)','Yield'],['除息']);
+      const kYieldEx=findKey(['除息價殖利率']);
+      if(!kS||!kEx||!kCash) return [];
+      return listData.value.map(r=>{
+        const sym=String(r[kS]||'').trim();
+        const year=String(r[kY]||'').trim();
+        const exDate=String(r[kEx]||'').trim();
+        const cash=parseFloat(String(r[kCash]||0).replace(/,/g,''))||0;
+        let yCost=parseFloat(String(r[kYieldCost]||0).replace(/,/g,'').replace('%',''))||0; if(yCost<1&&yCost>0) yCost*=100;
+        let yEx=parseFloat(String(r[kYieldEx]||0).replace(/,/g,'').replace('%',''))||0; if(yEx<1&&yEx>0) yEx*=100;
+        return {sym,year,exDate,cash,yCost,yEx};
+      }).filter(r=>r.sym&&r.exDate&&r.cash>0);
+    });
+    const divTrendSymbols = computed(()=>{
+      const all=[...new Set(divTrendRaw.value.map(r=>r.sym))].sort();
+      return divChartSymbolSet.value===null?all:all.filter(s=>divChartSymbolSet.value.has(s));
+    });
+    const divTrendFiltered = computed(()=>{
+      let d=divTrendRaw.value.filter(r=>divTrendSymbols.value.includes(r.sym));
+      if(divTrendYear.value!=='ALL') d=d.filter(r=>String(r.year)===String(divTrendYear.value));
+      return d.sort((a,b)=>a.exDate.localeCompare(b.exDate));
+    });
+    const divTrendHasData = computed(()=>divTrendFiltered.value.length>0);
+    const divTrendYearlyYield = computed(()=>{
+      const key=divTrendYieldBase.value==='ex'?'yEx':'yCost';
+      const map=new Map();
+      divTrendFiltered.value.forEach(r=>{
+        if(!map.has(r.sym)) map.set(r.sym,0);
+        map.set(r.sym,map.get(r.sym)+(r[key]||0));
+      });
+      return Array.from(map.entries()).map(([sym,yield_])=>({sym,yield:yield_})).sort((a,b)=>a.sym.localeCompare(b.sym));
+    });
+    let divTrendChart=null;
+    const renderDivTrendChart=()=>{
+      if(currentTab.value!=='dividends'||divSubTab.value!=='trend') return;
+      const canvasEl=document.getElementById('divTrendChart'); if(!canvasEl) return;
+      if(divTrendChart){divTrendChart.destroy();divTrendChart=null;}
+      const rows=divTrendFiltered.value; if(!rows.length) return;
+      const labels=[...new Set(rows.map(r=>r.exDate))].sort();
+      const syms=divTrendSymbols.value;
+      const yieldKey=divTrendYieldBase.value==='ex'?'yEx':'yCost';
+      const barDatasets=syms.map((sym,i)=>({
+        type:'bar', label:sym+' 配息', yAxisID:'y',
+        data:labels.map(d=>{const r=rows.find(x=>x.sym===sym&&x.exDate===d); return r?r.cash:null;}),
+        backgroundColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length], borderRadius:4,
+      }));
+      const lineDatasets=syms.map((sym,i)=>({
+        type:'line', label:sym+' 殖利率', yAxisID:'y1',
+        data:labels.map(d=>{const r=rows.find(x=>x.sym===sym&&x.exDate===d); return r?r[yieldKey]:null;}),
+        borderColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length], backgroundColor:DIV_TREND_COLORS[i%DIV_TREND_COLORS.length],
+        borderDash:[4,3], tension:.3, spanGaps:true, pointRadius:3,
+      }));
+      const isMob=window.innerWidth<640;
+      divTrendChart=new Chart(canvasEl,{
+        data:{labels,datasets:[...barDatasets,...lineDatasets]},
+        options:{responsive:true,maintainAspectRatio:false,
+          plugins:{
+            datalabels:{display:false},
+            legend:{display:true,labels:{boxWidth:10,font:{size:10}}},
+            tooltip:{callbacks:{label:c=>c.dataset.label+'：'+(c.dataset.yAxisID==='y1'?c.parsed.y.toFixed(2)+'%':fmtInt(c.parsed.y))}}
+          },
+          scales:{
+            y:{position:'left',beginAtZero:true,title:{display:!isMob,text:'配息（元，左軸）'},grid:{color:'rgba(240,240,235,.8)'},ticks:{font:{size:10}}},
+            y1:{position:'right',beginAtZero:true,title:{display:!isMob,text:'殖利率（%，右軸）'},grid:{display:false},ticks:{font:{size:10},callback:v=>v+'%'}},
+            x:{grid:{display:false},ticks:{font:{size:10}}}
+          }
+        },
+        plugins:[ChartDataLabels],
+      });
+    };
+    Vue.watch(()=>[divTrendFiltered.value,divTrendYieldBase.value],()=>{Vue.nextTick(renderDivTrendChart);},{deep:true});
+    Vue.watch(divSubTab,t=>{if(t==='trend')Vue.nextTick(()=>setTimeout(renderDivTrendChart,150));});
 
     const groupedDcaList = computed(() => {
       if (currentTab.value!=='dca'||!listData.value.length) return [];
@@ -3977,6 +4111,7 @@ createApp({
       holdingsFilterOpen,holdingsFilterSelected,holdingsAllStockOptions,holdingsFilterIsSelected,holdingsFilterSelectAll,holdingsFilterDeselectAll,holdingsFilterToggle,
       dividendFilter,uniqueDividendYears,dividendHeaders,filteredDividendList,totalDividendAmount,
       divChartFilterOpen,divChartSymbolSet,divAllSymbols,divChartHasData,divChartTotal,divChartYears,dcToggleSym,dcSymActive,
+      divSubTab,divTrendYieldBase,divTrendYear,divTrendHasData,divTrendYearlyYield,
       groupedDcaList,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
       saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,tblSortState,
