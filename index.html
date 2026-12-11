@@ -1875,7 +1875,8 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
           <label style="font-size:12px;color:#888;white-space:nowrap">寄送月報的月份：</label>
-          <input type="month" v-model="reportMonth" class="input-custom" style="max-width:160px">
+          <input type="month" v-model="reportMonth" :max="lastReportMonth" class="input-custom" style="max-width:160px">
+          <span v-if="reportMonth && reportMonth<lastReportMonth" style="font-size:11px;color:#aaa">補寄舊月份：持股是現在的數字，不會改動月報紀錄</span>
         </div>
         <div v-if="functionMsg" :style="functionError?'background:#fef2f2;color:#dc2626':'background:#f0fdf4;color:#16a34a'" style="margin-top:12px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;text-align:center">{{ functionMsg }}</div>
       </div>
@@ -2165,7 +2166,7 @@ function writeDashCache_(patch) {
   try { localStorage.setItem(DASH_CACHE_KEY, JSON.stringify({ ...(readDashCache_() || {}), ...patch, url: getGasUrl() })); } catch (e) {}
 }
 // 最新後端（程式庫）版本：要和 WebAPI.js 的 APP_VERSION 一起改
-const LATEST_BACKEND_VERSION = 21;
+const LATEST_BACKEND_VERSION = 22;
 let onAuthExpired_ = null; // Vue 掛載後設定：Token 失效時切回登入畫面
 async function callGAS(action, args = []) {
   const url = getGasUrl();
@@ -2326,7 +2327,8 @@ createApp({
     const functionRunning = ref(false);
     const functionMsg = ref('');
     const functionError = ref(false);
-    const reportMonth = ref((() => { const d=new Date(); d.setMonth(d.getMonth()-1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); })());
+    const lastReportMonth = (() => { const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); })();
+    const reportMonth = ref(lastReportMonth);
 
     const fmtInt = v => { if (v==null||v==='') return '0'; const n=parseFloat(v); return isNaN(n)?'0':new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(n); };
     const fmtDec = v => { if (v==null||v==='') return '0.00'; const n=parseFloat(v); return isNaN(n)?'0.00':new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n); };
@@ -4366,7 +4368,7 @@ createApp({
       divTrendFilterOpen,divTrendSymbolSet,divTrendAllSymbols,dtToggleSym,dtSymActive,
       groupedDcaList,dcaListActive,dcaListEnded,dcaSummary,openDcaDetailModal,
       fmtInt,fmtDec,fmtPrice,fmtCell,exportCSV,
-      saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,tblSortState,
+      saveSettings,functionRunning,functionMsg,functionError,runFunction,reportMonth,lastReportMonth,tblSortState,
       totalReturnItems,computedTotalReturn,computedTotalFormula,
       tblSortToggle,tblSortIcon,dcaCols,analysisHCols,analysisSCols,analysisHoldingsSorted,analysisSuggestionsSorted,wealthHistoryRows,detailCols,sortedDetailList,
       dashChartFilterOpen,dashChartYearSet,dashAllChartYears,dashYearActive,dashToggleYear,dashRangeLabel,trItemValue,

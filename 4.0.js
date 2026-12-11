@@ -3395,14 +3395,16 @@ function ensureMonthlyReportTrigger_() {
 }
 
 /** 產生並寄出某年某月的月報，回傳 { to, subject } */
-function sendMonthlyReport_(year, month) {
+function sendMonthlyReport_(year, month, opts) {
+  opts = opts || {};
   const C  = getCfg_();
   const to = String(C.ALERT_TO || '').trim();
   if (!to) throw new Error('《設定》的「通知 Email」（ALERT_TO）沒有填，無法寄月報');
   const data = buildMonthlyReport_(year, month);
-  const subject = `【你不理財】${year} 年 ${month} 月月報`;
+  data.isPast = !!opts.isPast; // 補寄舊月份：持股是寄送當下的數字，不寫進《月報紀錄》
+  const subject = `【你不理財】${year} 年 ${month} 月月報` + (data.isPast ? '（補寄）' : '');
   MailApp.sendEmail({ to, subject, htmlBody: renderMonthlyReportHtml_(data) });
-  saveMonthlySnapshot_(data);
+  if (!data.isPast) saveMonthlySnapshot_(data);
   Logger.log(`📨 已寄出 ${subject} → ${to}`);
   return { to, subject };
 }
@@ -3666,7 +3668,8 @@ function renderMonthlyReportHtml_(d) {
 
   // 一、總覽
   const mvDiff = d.prevMarketValue == null ? null : d.marketValue - d.prevMarketValue;
-  const mvSub = mvDiff == null ? '較上月 —（下個月起開始比較）'
+  const mvSub = d.isPast ? `補寄月報：這是 ${d.generatedAt} 的持股市值`
+    : mvDiff == null ? '較上月 —（下個月起開始比較）'
     : `較上月 <span style="color:${color(mvDiff)}">${signed(mvDiff)}（${pctTxt(d.prevMarketValue ? mvDiff / d.prevMarketValue * 100 : null)}）</span>`;
   const overview = table(
     kv('已實現損益', signed(d.realized), color(d.realized), d.dayTradePnl ? `含當沖 ${signed(d.dayTradePnl)}` : '') +
@@ -3764,7 +3767,7 @@ function renderMonthlyReportHtml_(d) {
         <tr><td style="padding:0 16px 14px">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#3a5a40;border-radius:14px">
             <tr><td style="padding:20px 20px 4px;font-size:13px;color:rgba(255,255,255,.75);letter-spacing:.1em"><img src="${APP_URL_}icon-128.png" width="22" height="22" alt="" style="vertical-align:middle;border-radius:5px;margin-right:6px;border:0">你不理財，才不理你</td></tr>
-            <tr><td style="padding:0 20px 4px;font-size:22px;font-weight:700;color:#ffffff">${d.year} 年 ${d.month} 月月報</td></tr>
+            <tr><td style="padding:0 20px 4px;font-size:22px;font-weight:700;color:#ffffff">${d.year} 年 ${d.month} 月月報${d.isPast ? '<span style="font-size:13px;font-weight:400;color:rgba(255,255,255,.75);margin-left:8px">補寄</span>' : ''}</td></tr>
             <tr><td style="padding:6px 20px 20px">
               <span style="font-size:13px;color:rgba(255,255,255,.75)">本月收入合計</span>
               <span style="font-size:24px;font-weight:700;color:#ffffff;margin-left:8px">${signed(d.income)}</span>
@@ -3775,7 +3778,7 @@ function renderMonthlyReportHtml_(d) {
         ${card('二、本月交易', tradesHtml)}
         ${card('三、已實現損益明細', realizedHtml)}
         ${card('四、股利', divHtml)}
-        ${card('五、持股概況（前 5 大）', holdHtml)}
+        ${card(d.isPast ? '五、持股概況（寄送當下，前 5 大）' : '五、持股概況（前 5 大）', holdHtml)}
         ${card('六、定期定額', dcaHtml)}
         ${card('七、待辦提醒', todoHtml)}
         ${card('八、近 12 個月獲利', profitHtml)}
@@ -3785,6 +3788,7 @@ function renderMonthlyReportHtml_(d) {
         </td></tr>
         <tr><td align="center" style="padding:4px 16px 20px;font-size:11px;color:${MUTED};line-height:1.7">
           市值以 ${d.generatedAt} 的價格計算・正數為橘色、負數為綠色<br>
+          ${d.isPast ? '這是補寄的月報：持股與定期定額持有是寄送當下的數字，不會寫進《月報紀錄》<br>' : ''}
           不想收到月報：到 App「設定 → 通知設定」把「每月月報」改成 FALSE
         </td></tr>
       </table>

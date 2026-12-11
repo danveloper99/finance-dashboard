@@ -42,7 +42,7 @@ function makeToken_(pwd) {
  * 後端版本號：每次發布新的程式庫版本時 +1，並同步修改 index.html 的 LATEST_BACKEND_VERSION。
  * 前端會用它判斷朋友的後端是否過舊、需要更新程式庫版本。
  */
-var APP_VERSION = 21;
+var APP_VERSION = 22;
 
 /**
  * 帳號：每份後端（每個人用自己 Google 帳號部署的 GAS）只有一組帳號
@@ -1174,20 +1174,25 @@ function api_saveWealthSnapshotV2(bookId, data) {
 }
 
 /* --- 月報 --- */
-/** 立刻寄一份月報。ym 例：'2026/09'；沒給就寄上個月 */
+/** 立刻寄一份月報。ym 例：'2026/09'；沒給就寄上個月
+ *  只能寄已經結束的月份；比上個月更早的算「補寄」：不覆寫《月報紀錄》（持股市值只有寄送當下的數字） */
 function api_sendMonthlyReport(ym) {
   try {
-    let y, m;
-    const mt = String(ym || '').match(/^(\d{4})[\/-](\d{1,2})$/);
-    if (mt) { y = Number(mt[1]); m = Number(mt[2]); }
-    else {
-      const tz = getCfg_().TZ || 'Asia/Taipei', now = new Date();
-      y = Number(Utilities.formatDate(now, tz, 'yyyy')); m = Number(Utilities.formatDate(now, tz, 'M')) - 1;
-      if (m === 0) { y -= 1; m = 12; }
+    const tz = getCfg_().TZ || 'Asia/Taipei', now = new Date();
+    let lastY = Number(Utilities.formatDate(now, tz, 'yyyy')), lastM = Number(Utilities.formatDate(now, tz, 'M')) - 1;
+    if (lastM === 0) { lastY -= 1; lastM = 12; }
+    let y = lastY, m = lastM;
+    if (ym) {
+      const mt = String(ym).match(/^(\d{4})[\/-](\d{1,2})$/);
+      if (!mt) return { ok: false, msg: '月份格式錯誤' };
+      y = Number(mt[1]); m = Number(mt[2]);
     }
     if (m < 1 || m > 12) return { ok: false, msg: '月份格式錯誤' };
-    const r = sendMonthlyReport_(y, m);
-    return { ok: true, msg: `已寄出 ${y} 年 ${m} 月月報到 ${r.to}` };
+    const key = y * 12 + m, lastKey = lastY * 12 + lastM;
+    if (key > lastKey) return { ok: false, msg: '只能寄已經結束的月份' };
+    const isPast = key < lastKey;
+    const r = sendMonthlyReport_(y, m, { isPast });
+    return { ok: true, msg: `已寄出 ${y} 年 ${m} 月月報到 ${r.to}` + (isPast ? '（補寄，未更新月報紀錄）' : '') };
   } catch (e) { return { ok: false, msg: e.message }; }
 }
 
