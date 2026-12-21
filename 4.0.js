@@ -4032,7 +4032,11 @@ function geminiGenerate_(prompt, opts) {
   if (opts.json) body.generationConfig.responseMimeType = 'application/json';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + MARKET_MODEL_ + ':generateContent?key=' + key;
   let lastErr = '';
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  // 429 多半是免費版「每分鐘請求數」限制，不是真的用完總額度，所以也列入重試，
+  // 用比一般錯誤更長的等待時間（12s/24s）讓額度window過去再試一次。
+  // 上限給 3 次就好（12s+24s≈36s），避免跟外層 p1/p2 的重試疊加起來逼近 GAS 6 分鐘執行上限。
+  const MAX_ATTEMPT = 3;
+  for (let attempt = 1; attempt <= MAX_ATTEMPT; attempt++) {
     const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = res.getResponseCode();
     let js = {};
@@ -4047,7 +4051,12 @@ function geminiGenerate_(prompt, opts) {
       return { text, sources, finishReason: cand.finishReason || '' };
     }
     const msg = (js.error && js.error.message) || '';
-    if (code === 429) throw new Error('Gemini 免費額度暫時用完（429），請稍後或明天再試；免費版不會因此收費。' + (msg ? '（' + msg.slice(0, 120) + '）' : ''));
+    if (code === 429) {
+      lastErr = 'Gemini 免費額度暫時用完（429），請稍後或明天再試；免費版不會因此收費。' + (msg ? '（' + msg.slice(0, 120) + '）' : '');
+      if (attempt === MAX_ATTEMPT) throw new Error(lastErr);
+      Utilities.sleep(12000 * attempt); // 12s, 24s, 36s：多半是 RPM 限制，撐過這個時間窗通常就會恢復
+      continue;
+    }
     if (code === 400 || code === 401 || code === 403) throw new Error('Gemini API Key 無效或沒有權限（' + code + '）' + (msg ? '：' + msg.slice(0, 160) : ''));
     lastErr = 'Gemini 錯誤（' + code + '）' + (msg ? '：' + msg.slice(0, 160) : '');
     Utilities.sleep(4000 * attempt);
@@ -4171,6 +4180,8 @@ function runMarketAnalysis_(userNotes) {
   });
 
   // ③ 判斷（不開搜尋，只用上面的資料）
+  // p1、p2 間隔幾秒，降低連續兩次呼叫一起撞到免費版「每分鐘請求數」上限的機率
+  Utilities.sleep(3000);
   const brief = o => JSON.stringify(o);
   const p2 = [
     `你是嚴謹的台股研究助理，幫使用者整理「加碼／持有／減碼」的參考判斷（不是投資建議）。今天是 ${today}。規則：`,
